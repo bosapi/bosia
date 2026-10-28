@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, test } from "bun:test";
 import { join } from "node:path";
+import { brotliDecompressSync } from "node:zlib";
 import { pathToFileURL } from "node:url";
 import {
 	buildCompressedVariants,
@@ -406,20 +407,31 @@ describe("releaseSharing", () => {
 		expect(claims.every((c) => c.shared)).toBe(true);
 	});
 
-	test("compressed: as sent to waiters that accept it, decoded for the rest", async () => {
-		const res = () =>
-			new Response(Bun.zstdCompressSync(new TextEncoder().encode("boom")), {
+	test("compressed: as sent to waiters that accept it, re-encoded for the rest", async () => {
+		const zstdOf = (text: string | Uint8Array) =>
+			new Response(Bun.zstdCompressSync(text), {
 				status: 500,
 				headers: { "content-encoding": "zstd", "content-length": "13" },
 			});
-		const zstd = await share("/rs/c|o=http://localhost|i=0", res(), "gzip, br, zstd");
+		const zstd = await share("/rs/c|o=http://localhost|i=0", zstdOf("boom"), "gzip, br, zstd");
 		expect(zstd.every((c) => c.shared?.headers.get("content-encoding") === "zstd")).toBe(true);
-		const plain = await share("/rs/d|o=http://localhost|i=0", res(), "gzip, br");
-		for (const c of plain) {
+		const br = await share("/rs/d|o=http://localhost|i=0", zstdOf("boom"), "gzip, br");
+		for (const c of br) {
 			expect(c.shared!.status).toBe(500);
+			expect(c.shared!.headers.get("content-encoding")).toBe("br");
+			expect(c.shared!.headers.get("content-length")).toBeNull();
+			const bytes = new Uint8Array(await c.shared!.arrayBuffer());
+			expect(new TextDecoder().decode(brotliDecompressSync(bytes))).toBe("boom");
+		}
+		const plain = await share("/rs/d1|o=http://localhost|i=0", zstdOf("boom"), "");
+		for (const c of plain) {
 			expect(c.shared!.headers.get("content-encoding")).toBeNull();
 			expect(await c.shared!.text()).toBe("boom");
 		}
+		// Small compressed, too big to cache decoded: the waiter builds its own.
+		const huge = zstdOf(new Uint8Array(3 * 1024 * 1024));
+		const big = await share("/rs/d3|o=http://localhost|i=0", huge, "gzip");
+		expect(big.every((c) => c.lead === null)).toBe(true);
 		// Bytes it can't decode: the waiter builds its own.
 		const bad = new Response("x", { headers: { "content-encoding": "br" } });
 		const own = await share("/rs/d2|o=http://localhost|i=0", bad, "gzip");
@@ -440,6 +452,7 @@ describe("releaseSharing", () => {
 		left.abort();
 		const cases: [Response, LeaderState][] = [
 			[new Response("x"), own({ optOut: true })],
+			[new Response("slow down", { status: 429 }), own()],
 			[new Response("x"), own({ signal: left.signal })],
 			[new Response("x"), own({ cookies: jar })],
 			[new Response("x", { headers: { vary: "Accept-Encoding, Cookie" } }), own()],

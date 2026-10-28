@@ -248,6 +248,20 @@ function stampErrorContext(
 	e.partialLayoutData ??= [...partialLayoutData];
 }
 
+type WithLoaderHeaders = { loaderHeaders?: Record<string, string> };
+
+/** What the loaders setHeaders()'d before loadRouteData threw, carried on the
+ *  error so every request joined to the same dedup() run can still tell a
+ *  `private` or `Vary` page from one it may share. */
+function stampLoaderHeaders<T>(err: T, headers: Record<string, string>): T {
+	(err as WithLoaderHeaders).loaderHeaders ??= headers;
+	return err;
+}
+
+export function thrownLoaderHeaders(err: unknown): Record<string, string> | undefined {
+	return (err as WithLoaderHeaders | null)?.loaderHeaders;
+}
+
 // A module that fails to import isn't cached; the loader path imports it
 // again and turns the failure into the error page.
 const uncached = () => ({ cache: false });
@@ -480,9 +494,6 @@ export async function loadRouteData(
 	mask?: LoaderMask,
 	/** What `metadata()` read; folded into the page's deps when load() reads `metadata`. */
 	metaDeps?: LoaderDeps,
-	/** Filled by setHeaders(); the caller's object, so it can still read a
-	 *  `private` set before a loader threw. */
-	loaderHeaders: Record<string, string> = {},
 ) {
 	match ??= findMatch(serverRoutes, url.pathname);
 	if (!match) return null;
@@ -494,6 +505,7 @@ export async function loadRouteData(
 	const layoutDeps: (LoaderDeps | null)[] = [];
 	// Shared across layout + page loaders so cross-loader duplicate
 	// setHeaders() calls throw. Keys stored lowercased.
+	const loaderHeaders: Record<string, string> = {};
 	const setHeaders = makeSetHeaders(loaderHeaders);
 
 	// Merged data of the first `n` layout layers. A fresh object per call, so
@@ -620,7 +632,7 @@ export async function loadRouteData(
 					() => {},
 				);
 			}
-			if (isRedirect(err)) throw err;
+			if (isRedirect(err)) throw stampLoaderHeaders(err, loaderHeaders);
 			if (isHttpError(err)) {
 				stampErrorContext(
 					err,
@@ -628,7 +640,7 @@ export async function loadRouteData(
 					"layout",
 					layoutData.map((d) => d ?? {}),
 				);
-				throw err;
+				throw stampLoaderHeaders(err, loaderHeaders);
 			}
 			if (isDev) console.error("Layout server load error:", err);
 			else console.error("Layout server load error:", (err as Error).message ?? err);
@@ -640,7 +652,7 @@ export async function loadRouteData(
 				"layout",
 				layoutData.map((d) => d ?? {}),
 			);
-			throw wrapped;
+			throw stampLoaderHeaders(wrapped, loaderHeaders);
 		}
 	}
 
@@ -652,7 +664,7 @@ export async function loadRouteData(
 		try {
 			({ data: pageData, deps: pageDeps, csr, ssr } = await pageP);
 		} catch (err) {
-			if (isRedirect(err)) throw err;
+			if (isRedirect(err)) throw stampLoaderHeaders(err, loaderHeaders);
 			if (isHttpError(err)) {
 				stampErrorContext(
 					err,
@@ -660,7 +672,7 @@ export async function loadRouteData(
 					"page",
 					layoutData.map((d) => d ?? {}),
 				);
-				throw err;
+				throw stampLoaderHeaders(err, loaderHeaders);
 			}
 			if (isDev) console.error("Page server load error:", err);
 			else console.error("Page server load error:", (err as Error).message ?? err);
@@ -672,7 +684,7 @@ export async function loadRouteData(
 				"page",
 				layoutData.map((d) => d ?? {}),
 			);
-			throw wrapped;
+			throw stampLoaderHeaders(wrapped, loaderHeaders);
 		}
 	}
 
@@ -778,8 +790,8 @@ export async function renderSSRStream(
 	let cacheKey: string | null = null;
 	let missLead: MissLead | null = null;
 	// What the loaders setHeaders()'d, also when one threw after: a `private`
-	// page isn't handed to waiters.
-	const loaderHeaders: Record<string, string> = {};
+	// or `Vary` page isn't handed to waiters.
+	let loaderHeaders: Record<string, string> | undefined;
 	if (cacheRead) {
 		cacheKey = computeCacheKey(url, req, cookies as CookieJar);
 		if (!cacheBypass) {
@@ -833,7 +845,6 @@ export async function renderSSRStream(
 				match,
 				undefined,
 				metaDeps,
-				loaderHeaders,
 			),
 			Promise.all(route.layoutModules.map((l: () => Promise<any>) => l())),
 			route.pageModule(),
@@ -891,6 +902,7 @@ export async function renderSSRStream(
 		try {
 			[data, layoutMods, pageMod] = await dataP;
 		} catch (err) {
+			loaderHeaders = thrownLoaderHeaders(err);
 			if (isRedirect(err))
 				return new Response(null, { status: err.status, headers: { Location: err.location } });
 			if (isHttpError(err)) {
@@ -939,6 +951,7 @@ export async function renderSSRStream(
 				undefined,
 				nonce,
 			);
+		loaderHeaders = data.loaderHeaders;
 
 		const [headExtras, bodyEndExtras] = await fragmentsP;
 

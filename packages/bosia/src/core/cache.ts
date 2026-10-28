@@ -15,7 +15,9 @@ import {
 	compressionOn,
 	decodeBytes,
 	encodeBytes,
+	pickEncoding,
 	PRECOMPRESSED,
+	type StoredEncoding,
 	varyWithEncoding,
 } from "./html.ts";
 import { matchesEtag } from "./etag.ts";
@@ -652,8 +654,10 @@ export type SharedMiss = {
 	headers: [string, string][];
 	body: Uint8Array<ArrayBuffer>;
 	encoding: string | null;
-	/** `body` decoded, made once for the waiters that can't read `encoding`. */
-	plain?: Uint8Array<ArrayBuffer>;
+	/** For the waiters that can't read `encoding`: `body` decoded, then
+	 *  re-encoded to what they accept, each made once. Null: too big decoded,
+	 *  or it wouldn't decode — those waiters build their own. */
+	variants?: Partial<Record<"identity" | StoredEncoding, Uint8Array<ArrayBuffer>>> | null;
 };
 
 type MissGate = {
@@ -730,9 +734,11 @@ export function coalesceMiss(key: string):
 }
 
 /**
- * Claim a cache miss: a hit some other request wrote while this one waited;
+ * Claim a cache miss. Returns one of:
+ * `hit` — an entry some other request wrote while this one waited;
  * `shared` — the response the leader sent without caching it (a loader error,
- * a failed metadata()), decoded for a client that can't read its encoding; the lead (`lead.release()` exactly once, after the write or its skip);
+ * a failed metadata()), re-encoded for a client that can't read its encoding;
+ * `lead` — `lead.release()` exactly once, after the write or its skip;
  * `lead: null` — build without leading; or `aborted` — the client left while
  * waiting, don't build. A waiter whose gate expired re-claims once: the first
  * becomes the new (`stale`) leader and the rest wait on it, so a stuck leader
@@ -758,8 +764,8 @@ export async function claimMiss(
 		if (signal?.aborted) return { aborted: true };
 		const shared = finished ? gate.shared() : undefined;
 		if (shared) {
-			// Same naive token check as serveCached. A zstd leader (Chrome) would
-			// otherwise send every Safari waiter off to build its own copy.
+			// Same naive token check as serveCached. Otherwise re-encoded: a zstd
+			// leader (Chrome) would send every Safari waiter off to build its own.
 			if (!shared.encoding || acceptEncoding.includes(shared.encoding)) {
 				return {
 					shared: new Response(shared.body, {
@@ -769,17 +775,38 @@ export async function claimMiss(
 					}),
 				};
 			}
-			try {
-				shared.plain ??= decodeBytes(shared.body, shared.encoding);
+			const enc = pickEncoding(acceptEncoding);
+			const body = sharedVariant(shared, enc ?? "identity");
+			if (body) {
 				const headers = shared.headers.filter(
 					([k]) => k !== "content-encoding" && k !== "content-length",
 				);
-				return { shared: new Response(shared.plain, { status: shared.status, headers }) };
-			} catch {
-				// Can't decode it: build this one.
+				if (enc) headers.push(["content-encoding", enc]);
+				return {
+					shared: new Response(body, { ...PRECOMPRESSED, status: shared.status, headers }),
+				};
 			}
 		}
 		if (finished || round >= 1) return { lead: null };
+	}
+}
+
+/** The leader's body in `enc`, made once per gate. The decoded copy is capped
+ *  like a cache entry: the cap on `body` only bounds the compressed bytes. */
+function sharedVariant(
+	shared: SharedMiss,
+	enc: "identity" | StoredEncoding,
+): Uint8Array<ArrayBuffer> | null {
+	if (shared.variants === null) return null;
+	const variants = (shared.variants ??= {});
+	if (variants[enc]) return variants[enc];
+	try {
+		const plain = (variants.identity ??= decodeBytes(shared.body, shared.encoding!));
+		if (!bodyFitsCache(plain.length)) throw new Error("too big");
+		return (variants[enc] = enc === "identity" ? plain : encodeBytes(plain, enc));
+	} catch {
+		shared.variants = null;
+		return null;
 	}
 }
 
@@ -798,13 +825,14 @@ export type LeaderState = {
  * all building at once (a failing loader ran once per waiter). Not shared
  * when nobody waits, or when the response belongs to the leader's request:
  * cookies it set (added to the response later), a loader's own `private` /
- * `no-store` / `Vary`, a client that left (a loader using `request.signal` failed
+ * `no-store` / `Vary`, a 429 (rate limits are per client), a client that left (a loader using `request.signal` failed
  * because of it). Also not: a Vary the key can't honor, a body too big to
  * cache. Releases even if the copy can't be read.
  */
 export function releaseSharing(lead: MissLead, res: Response, own: LeaderState): void {
 	if (
 		lead.waiting() === 0 ||
+		res.status === 429 ||
 		own.optOut ||
 		own.signal.aborted ||
 		(own.cookies as CookieJar).outgoing.length > 0 ||

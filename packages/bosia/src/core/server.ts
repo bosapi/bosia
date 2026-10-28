@@ -77,6 +77,7 @@ import {
 	renderErrorPage,
 	renderPageWithFormData,
 	routeCacheFlag,
+	thrownLoaderHeaders,
 } from "./renderer.ts";
 import { getServerTime } from "../lib/utils.ts";
 import {
@@ -417,12 +418,10 @@ async function resolve(event: RequestEvent): Promise<Response> {
 		// failed metadata()) goes to the waiters via releaseSharing().
 		// Asserted, not annotated: TS would narrow it to null, but build() sets it.
 		let dataLead = null as MissLead | null;
-		// What this request's loaders setHeaders()'d, also when one threw after:
-		// a loader's own `private` or `Vary` (not the `private` set for a cookie read) isn't
-		// handed to waiters. Nor is a result from another request's dedup() run
-		// (`ranLoad` false): its headers aren't known here.
-		const ownHeaders: Record<string, string> = {};
-		let ranLoad = false;
+		// What the loaders setHeaders()'d, also when one threw after (also in
+		// another request's dedup() run): a loader's own `private` or `Vary` (not
+		// the `private` set for a cookie read) isn't handed to waiters.
+		let ownHeaders: Record<string, string> | undefined;
 		const build = async (): Promise<Response> => {
 			const pageMatch = (await routesFor(request, routeUrl.pathname, true)).page;
 			// Build mask from `?_invalidated=<bits>` — see buildMaskFromBits. A page
@@ -438,7 +437,6 @@ async function resolve(event: RequestEvent): Promise<Response> {
 					)
 				: undefined;
 			const runLoad = async () => {
-				ranLoad = true;
 				// metadata() runs alongside the loaders; the page load() gets its
 				// `data`, as on SSR. A failure stays non-fatal here.
 				const metaDeps = emptyDeps();
@@ -462,7 +460,6 @@ async function resolve(event: RequestEvent): Promise<Response> {
 					pageMatch,
 					mask,
 					metaDeps,
-					ownHeaders,
 				);
 				const meta = await metaP;
 				// Explicit whitelist, not a spread: `metadata.data` feeds load() on the
@@ -541,6 +538,7 @@ async function resolve(event: RequestEvent): Promise<Response> {
 				computeCacheKey(routeUrl, request, cookies as CookieJar) +
 				(invalidatedBits ? `|m=${invalidatedBits}` : "");
 			const result = await dedup(dedupK, runLoad, CACHE_WAIT_TIMEOUT, replaceDedupBefore);
+			ownHeaders = result.data?.loaderHeaders;
 			// Identity only covers CACHE_KEYS — warn if a loader read a session
 			// cookie outside that list (dedup could then mix users' results).
 			warnUncoveredCookies(cookies);
@@ -618,6 +616,7 @@ async function resolve(event: RequestEvent): Promise<Response> {
 			return compressBytes(body, "application/json", request, 200, extra, sent);
 		};
 		const fail = async (err: unknown): Promise<Response> => {
+			ownHeaders = thrownLoaderHeaders(err);
 			if (isRedirect(err)) {
 				return compress(
 					JSON.stringify({ redirect: err.location, status: err.status }),
@@ -661,7 +660,7 @@ async function resolve(event: RequestEvent): Promise<Response> {
 				releaseSharing(dataLead, res, {
 					cookies,
 					signal: request.signal,
-					optOut: !ranLoad || loaderOptsOut(ownHeaders),
+					optOut: loaderOptsOut(ownHeaders),
 				});
 				dataLead = null;
 			}

@@ -333,7 +333,6 @@ beforeAll(async () => {
 			`\tawait Bun.sleep(200);\n` +
 			`\treturn { runs };\n}\n`,
 	);
-	// A layout marks the page private and shows its run; then the page throws.
 	// A layout that keeps its response to itself, then the page throws.
 	for (const [dir, header, counter] of [
 		["pribadi-error", `"cache-control": "private"`, "__pe"],
@@ -920,6 +919,19 @@ describe("concurrent misses on a failing loader", () => {
 		const all = await Promise.all(
 			Array.from({ length: 100 }, () => getData("/gagal.json?_invalidated=1")),
 		);
+		expect(all.every((r) => r.res.status === 500)).toBe(true);
+		expect((await runs()) - before).toBe(1);
+	});
+
+	test("data endpoint: still shared when the leader joined a `_fresh` request's run", async () => {
+		const before = await runs();
+		// `_fresh` skips the gate and starts the loader run the leader then joins.
+		const fresh = getData("/gagal.json?_invalidated=1&_fresh=1");
+		await Bun.sleep(50);
+		const all = await Promise.all(
+			Array.from({ length: 20 }, () => getData("/gagal.json?_invalidated=1")),
+		);
+		expect((await fresh).res.status).toBe(500);
 		expect(all.every((r) => r.res.status === 500)).toBe(true);
 		expect((await runs()) - before).toBe(1);
 	});
