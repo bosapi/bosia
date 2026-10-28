@@ -1,4 +1,10 @@
-import { brotliCompressSync, gzipSync, constants as zlibConstants } from "node:zlib";
+import {
+	brotliCompressSync,
+	brotliDecompressSync,
+	gunzipSync,
+	gzipSync,
+	constants as zlibConstants,
+} from "node:zlib";
 
 import { readArtifact } from "./artifacts.ts";
 import { nonceAttr } from "./csp.ts";
@@ -643,6 +649,13 @@ export function encodeBytes(
 	if (enc === "gzip" && hasBun)
 		return Bun.gzipSync(bytes as Uint8Array<ArrayBuffer>) as Uint8Array<ArrayBuffer>;
 	const out = enc === "br" ? brotliCompressSync(bytes, BROTLI[quality]) : gzipSync(bytes);
+	return new Uint8Array(out) as Uint8Array<ArrayBuffer>;
+}
+
+/** Undo `encodeBytes`. Only ever runs on a body this server compressed. */
+export function decodeBytes(bytes: Uint8Array, enc: string): Uint8Array<ArrayBuffer> {
+	if (enc === "zstd") return Bun.zstdDecompressSync(bytes) as Uint8Array<ArrayBuffer>;
+	const out = enc === "br" ? brotliDecompressSync(bytes) : gunzipSync(bytes);
 	return new Uint8Array(out) as Uint8Array<ArrayBuffer>;
 }
 

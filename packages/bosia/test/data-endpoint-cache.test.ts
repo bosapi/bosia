@@ -333,6 +333,37 @@ beforeAll(async () => {
 			`\tawait Bun.sleep(200);\n` +
 			`\treturn { runs };\n}\n`,
 	);
+	// A layout marks the page private and shows its run; then the page throws.
+	// A layout that keeps its response to itself, then the page throws.
+	for (const [dir, header, counter] of [
+		["pribadi-error", `"cache-control": "private"`, "__pe"],
+		["bahasa-error", `vary: "Accept-Language"`, "__be"],
+	]) {
+		mkdirSync(join(routes, dir), { recursive: true });
+		writeFileSync(
+			join(routes, dir, "+layout.server.ts"),
+			`export async function load({ setHeaders }: any) {\n` +
+				`\tsetHeaders({ ${header} });\n` +
+				`\tconst g = globalThis as any;\n` +
+				`\tg.${counter} = (g.${counter} ?? 0) + 1;\n` +
+				`\tconst runs = g.${counter};\n` +
+				`\tawait Bun.sleep(200);\n` +
+				`\treturn { runs };\n}\n`,
+		);
+		writeFileSync(
+			join(routes, dir, "+layout.svelte"),
+			`<script>\n\tlet { data, children } = $props();\n</script>\n<p>run {data.runs}</p>\n{@render children()}\n`,
+		);
+		writeFileSync(join(routes, dir, "+page.svelte"), `<p>never</p>\n`);
+		// Rendered inside the layout, so each error page shows its own run.
+		writeFileSync(join(routes, dir, "+error.svelte"), `<p>Tidak ada</p>\n`);
+		writeFileSync(
+			join(routes, dir, "+page.server.ts"),
+			`import { error } from "bosia";\n` +
+				`export async function load({ parent }: any) {\n` +
+				`\tconst { runs } = await parent();\n\terror(404, \`Tidak ada \${runs}\`);\n}\n`,
+		);
+	}
 	mkdirSync(join(routes, "api", "gagal-runs"), { recursive: true });
 	writeFileSync(
 		join(routes, "api", "gagal-runs", "+server.ts"),
@@ -899,5 +930,41 @@ describe("concurrent misses on a failing loader", () => {
 			Array.from({ length: 10 }, async () => (await fetch(`${origin}/pribadi-lambat`)).text()),
 		);
 		expect(new Set(all).size).toBe(10);
+	});
+
+	test("nor its error page when a later loader throws", async () => {
+		const all = await Promise.all(
+			Array.from({ length: 10 }, async () => {
+				const res = await fetch(`${origin}/pribadi-error`);
+				expect(res.status).toBe(404);
+				return res.text();
+			}),
+		);
+		expect(new Set(all).size).toBe(10);
+	});
+
+	test("SSR: nor an error page whose layout set a Vary the key can't honor", async () => {
+		const all = await Promise.all(
+			Array.from({ length: 10 }, async (_, i) => {
+				const res = await fetch(`${origin}/bahasa-error`, {
+					headers: { "accept-language": i % 2 ? "id" : "en" },
+				});
+				expect(res.status).toBe(404);
+				return res.text();
+			}),
+		);
+		expect(new Set(all).size).toBe(10);
+	});
+
+	test("data endpoint: nor its error when a later loader throws", async () => {
+		const all = await Promise.all(
+			Array.from({ length: 10 }, async () => {
+				const { res } = await getData("/pribadi-error.json?_invalidated=11");
+				return res.text();
+			}),
+		);
+		expect(all.every((t) => t.includes("Tidak ada"))).toBe(true);
+		// Not the leader's error for all; the rest still join one dedup() run.
+		expect(new Set(all).size).toBeGreaterThan(1);
 	});
 });

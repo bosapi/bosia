@@ -61,6 +61,7 @@ import {
 	computeCacheKey,
 	deferCacheWrite,
 	isNoStoreCacheControl,
+	loaderOptsOut,
 	readBodyForCache,
 	serveCached,
 	varyBlocksCache,
@@ -410,15 +411,18 @@ async function resolve(event: RequestEvent): Promise<Response> {
 	const dataReq = dataRequests.get(request);
 	if (dataReq) {
 		const { routeUrl, invalidatedBits, fresh } = dataReq;
-		// INVARIANT: once set, releaseDataMiss must fire exactly once — see the
+		// INVARIANT: once set, dataLead.release must fire exactly once — see the
 		// API-route cache below for the same contract. build() and fail() run
 		// inside the try below; a response that isn't cached (a loader error, a
-		// body too big) goes to the waiters via releaseSharing().
+		// failed metadata()) goes to the waiters via releaseSharing().
 		// Asserted, not annotated: TS would narrow it to null, but build() sets it.
-		let releaseDataMiss = null as MissLead["release"] | null;
-		// The loader's own `private`/`no-store` (not the one set for a cookie
-		// read): its data isn't handed to waiters.
-		let loaderNoStore = false;
+		let dataLead = null as MissLead | null;
+		// What this request's loaders setHeaders()'d, also when one threw after:
+		// a loader's own `private` or `Vary` (not the `private` set for a cookie read) isn't
+		// handed to waiters. Nor is a result from another request's dedup() run
+		// (`ranLoad` false): its headers aren't known here.
+		const ownHeaders: Record<string, string> = {};
+		let ranLoad = false;
 		const build = async (): Promise<Response> => {
 			const pageMatch = (await routesFor(request, routeUrl.pathname, true)).page;
 			// Build mask from `?_invalidated=<bits>` — see buildMaskFromBits. A page
@@ -434,6 +438,7 @@ async function resolve(event: RequestEvent): Promise<Response> {
 					)
 				: undefined;
 			const runLoad = async () => {
+				ranLoad = true;
 				// metadata() runs alongside the loaders; the page load() gets its
 				// `data`, as on SSR. A failure stays non-fatal here.
 				const metaDeps = emptyDeps();
@@ -457,6 +462,7 @@ async function resolve(event: RequestEvent): Promise<Response> {
 					pageMatch,
 					mask,
 					metaDeps,
+					ownHeaders,
 				);
 				const meta = await metaP;
 				// Explicit whitelist, not a spread: `metadata.data` feeds load() on the
@@ -517,7 +523,7 @@ async function resolve(event: RequestEvent): Promise<Response> {
 				if (claim.shared) return claim.shared;
 				if (claim.aborted) return new Response(null, { status: 499 });
 				if (claim.lead) {
-					releaseDataMiss = claim.lead.release;
+					dataLead = claim.lead;
 					// It replaced a stuck leader: start a new loader run, which
 					// later requests join, instead of joining the stuck one (a
 					// call that began within 1s of the stuck gate, not a later
@@ -553,7 +559,6 @@ async function resolve(event: RequestEvent): Promise<Response> {
 			}
 			// loaderHeaders must not leak into the JSON body the client router consumes.
 			const { loaderHeaders = {}, ...payload } = result.data;
-			loaderNoStore = isNoStoreCacheControl(loaderHeaders["cache-control"]);
 			const extra: Record<string, string> = { "cache-control": cc, ...loaderHeaders };
 			// Privacy beats intent: cookie-derived responses stay private even if
 			// a loader set its own cache-control.
@@ -562,8 +567,7 @@ async function resolve(event: RequestEvent): Promise<Response> {
 
 			// A loader that said not to store its response is taken at its word.
 			const loaderOptOut =
-				isNoStoreCacheControl(loaderHeaders["cache-control"]) ||
-				varyBlocksCache(loaderHeaders["vary"]) ||
+				loaderOptsOut(loaderHeaders) ||
 				// Failed or timed out: don't keep a copy without its title/meta.
 				metadataFailed(result.metaDeps);
 			let sent: Encoded | null | undefined;
@@ -577,8 +581,8 @@ async function resolve(event: RequestEvent): Promise<Response> {
 				const aboveDeps = [...(result.data.layoutDeps ?? []), result.metaDeps];
 				const tags = collectTags(aboveDeps, result.data.pageDeps ?? null);
 				const queryAware = depsReadIgnoredParams(aboveDeps, result.data.pageDeps ?? null);
-				const rel = releaseDataMiss;
-				releaseDataMiss = null;
+				const rel = dataLead?.release;
+				dataLead = null;
 				// Encoded once at cache quality and shared by response and entry.
 				const encoded = encodeForRequest(body, request, "cache");
 				sent = encoded;
@@ -653,15 +657,17 @@ async function resolve(event: RequestEvent): Promise<Response> {
 		};
 		try {
 			const res = await build().catch(fail);
-			if (releaseDataMiss) {
-				const share =
-					(cookies as CookieJar).outgoing.length === 0 && !loaderNoStore && !request.signal.aborted;
-				releaseSharing(releaseDataMiss, res, share);
-				releaseDataMiss = null;
+			if (dataLead) {
+				releaseSharing(dataLead, res, {
+					cookies,
+					signal: request.signal,
+					optOut: !ranLoad || loaderOptsOut(ownHeaders),
+				});
+				dataLead = null;
 			}
 			return res;
 		} finally {
-			releaseDataMiss?.();
+			dataLead?.release();
 		}
 	}
 

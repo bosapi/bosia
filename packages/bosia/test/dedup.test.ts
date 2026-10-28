@@ -142,7 +142,11 @@ describe("a stuck build past CACHE_WAIT_TIMEOUT", () => {
 			const ac = new AbortController();
 			ac.abort();
 			const left = await claimMiss("a", ac.signal);
-			console.log(JSON.stringify({ waiters, next, waiterBuilds, joiners, runs, shape, aborted: left.aborted === true, leader: typeof leader.release }));
+			// A waiter that gave up on a gate no longer counts on it.
+			const w = coalesceMiss("w");
+			await coalesceMiss("w").wait;
+			const stillWaiting = w.waiting();
+			console.log(JSON.stringify({ stillWaiting, waiters, next, waiterBuilds, joiners, runs, shape, aborted: left.aborted === true, leader: typeof leader.release }));
 		`;
 		const proc = Bun.spawn(["bun", "-e", script], {
 			env: { ...process.env, CACHE_WAIT_TIMEOUT: "40" },
@@ -161,5 +165,6 @@ describe("a stuck build past CACHE_WAIT_TIMEOUT", () => {
 		expect(result.runs).toBe(1);
 		expect(result.shape.sort()).toEqual(["alone", "alone", "stale"]);
 		expect(result.aborted).toBe(true);
+		expect(result.stillWaiting).toBe(0);
 	});
 });

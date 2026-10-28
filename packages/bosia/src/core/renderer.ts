@@ -24,9 +24,8 @@ import {
 	stripIgnoredParams,
 	computeCacheKey,
 	deferCacheWrite,
-	isNoStoreCacheControl,
+	loaderOptsOut,
 	serveCached,
-	varyBlocksCache,
 } from "./cache.ts";
 import type { CookieJar } from "./cookies.ts";
 import { HttpError, Redirect, isHttpError, isRedirect } from "./errors.ts";
@@ -481,6 +480,9 @@ export async function loadRouteData(
 	mask?: LoaderMask,
 	/** What `metadata()` read; folded into the page's deps when load() reads `metadata`. */
 	metaDeps?: LoaderDeps,
+	/** Filled by setHeaders(); the caller's object, so it can still read a
+	 *  `private` set before a loader threw. */
+	loaderHeaders: Record<string, string> = {},
 ) {
 	match ??= findMatch(serverRoutes, url.pathname);
 	if (!match) return null;
@@ -492,7 +494,6 @@ export async function loadRouteData(
 	const layoutDeps: (LoaderDeps | null)[] = [];
 	// Shared across layout + page loaders so cross-loader duplicate
 	// setHeaders() calls throw. Keys stored lowercased.
-	const loaderHeaders: Record<string, string> = {};
 	const setHeaders = makeSetHeaders(loaderHeaders);
 
 	// Merged data of the first `n` layout layers. A fresh object per call, so
@@ -775,9 +776,10 @@ export async function renderSSRStream(
 		(await routeCacheFlag(route));
 	const cacheable = cacheRead && req.method === "GET";
 	let cacheKey: string | null = null;
-	let releaseMiss: MissLead["release"] | null = null;
-	// The loader's own `private`/`no-store`: its page isn't handed to waiters.
-	let loaderNoStore = false;
+	let missLead: MissLead | null = null;
+	// What the loaders setHeaders()'d, also when one threw after: a `private`
+	// page isn't handed to waiters.
+	const loaderHeaders: Record<string, string> = {};
 	if (cacheRead) {
 		cacheKey = computeCacheKey(url, req, cookies as CookieJar);
 		if (!cacheBypass) {
@@ -800,15 +802,15 @@ export async function renderSSRStream(
 			// The client left while waiting: nobody reads this. 499 (nginx's
 			// "client closed request"), so logs don't count it as a server error.
 			if (claim.aborted) return new Response(null, { status: 499 });
-			if (claim.lead) releaseMiss = claim.lead.release;
+			if (claim.lead) missLead = claim.lead;
 		}
 	}
 
-	// INVARIANT: releaseMiss must fire exactly once — a missed release() hangs
+	// INVARIANT: missLead.release must fire exactly once — a missed release() hangs
 	// coalesced waiters for the process lifetime. build() runs inside the try
 	// below; the cache-write path hands the release off to its deferred
-	// cacheSet by nulling releaseMiss first. Any other response (an error page,
-	// a page too big to cache) goes to the waiters via releaseSharing().
+	// cacheSet by nulling missLead first. Any other response (an error page,
+	// a failed metadata()) goes to the waiters via releaseSharing().
 	const build = async (): Promise<Response> => {
 		// ── Pre-stream phase: metadata(), loaders, module imports and plugin
 		// fragments all start together, and all settle before committing to a 200,
@@ -831,6 +833,7 @@ export async function renderSSRStream(
 				match,
 				undefined,
 				metaDeps,
+				loaderHeaders,
 			),
 			Promise.all(route.layoutModules.map((l: () => Promise<any>) => l())),
 			route.pageModule(),
@@ -936,7 +939,6 @@ export async function renderSSRStream(
 				undefined,
 				nonce,
 			);
-		loaderNoStore = isNoStoreCacheControl(data.loaderHeaders?.["cache-control"]);
 
 		const [headExtras, bodyEndExtras] = await fragmentsP;
 
@@ -1053,10 +1055,7 @@ export async function renderSSRStream(
 		// compression after this response is flushed, not ahead of it.
 		// A loader that said not to store its response is taken at its word, as
 		// on the data endpoint: a `private` page must not be replayed from cache.
-		const loaderOptOut =
-			isNoStoreCacheControl(data.loaderHeaders?.["cache-control"]) ||
-			varyBlocksCache(data.loaderHeaders?.["vary"]) ||
-			metadataFailed(metaDeps);
+		const loaderOptOut = loaderOptsOut(data.loaderHeaders) || metadataFailed(metaDeps);
 		if (cacheable && cacheKey && !loaderOptOut && (cookies as any).outgoing?.length === 0) {
 			// Oversized bodies skip early so they never pay compression; cacheSet
 			// re-checks as the authoritative guard.
@@ -1068,8 +1067,8 @@ export async function renderSSRStream(
 				const keyForWrite = cacheKey;
 				// Hand the gate release to the deferred write: waiters resume only
 				// after cacheSet ran, so their re-check hits.
-				const rel = releaseMiss;
-				releaseMiss = null;
+				const rel = missLead?.release;
+				missLead = null;
 				const encoded = encodeForRequest(fullBody, req, "cache");
 				sent = encoded;
 				deferCacheWrite(() => {
@@ -1107,15 +1106,17 @@ export async function renderSSRStream(
 	};
 	try {
 		const res = await build();
-		if (releaseMiss) {
-			const share =
-				(cookies as CookieJar).outgoing.length === 0 && !loaderNoStore && !req.signal.aborted;
-			releaseSharing(releaseMiss, res, share);
-			releaseMiss = null;
+		if (missLead) {
+			releaseSharing(missLead, res, {
+				cookies,
+				signal: req.signal,
+				optOut: loaderOptsOut(loaderHeaders),
+			});
+			missLead = null;
 		}
 		return res;
 	} finally {
-		releaseMiss?.();
+		missLead?.release();
 	}
 }
 

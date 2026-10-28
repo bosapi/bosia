@@ -17,6 +17,7 @@ import {
 	invalidate,
 	invalidateAll,
 	isIgnoredParam,
+	loaderOptsOut,
 	markWholeQueryRead,
 	markQueryAware,
 	parseIgnoreParams,
@@ -27,6 +28,7 @@ import {
 	stripIgnoredParams,
 	varyBlocksCache,
 	type CacheEntry,
+	type LeaderState,
 } from "../src/core/cache.ts";
 import { CookieJar } from "../src/core/cookies.ts";
 import type { LoaderDeps } from "../src/core/hooks.ts";
@@ -368,11 +370,18 @@ describe("coalesceMiss", () => {
 // ─── releaseSharing ──────────────────────────────────────
 
 describe("releaseSharing", () => {
+	const own = (o: Partial<LeaderState> = {}): LeaderState => ({
+		cookies: new CookieJar(""),
+		signal: new AbortController().signal,
+		optOut: false,
+		...o,
+	});
+
 	// A leader that skipped the cache write hands its response to the waiters.
-	async function share(key: string, res: Response, accept = "", ok = true) {
+	async function share(key: string, res: Response, accept = "", state = own()) {
 		const claim = await claimMiss(key);
 		const waiters = Array.from({ length: 5 }, () => claimMiss(key, undefined, accept));
-		releaseSharing(claim.lead!.release, res, ok);
+		releaseSharing(claim.lead!, res, state);
 		return Promise.all(waiters);
 	}
 
@@ -397,22 +406,47 @@ describe("releaseSharing", () => {
 		expect(claims.every((c) => c.shared)).toBe(true);
 	});
 
-	test("compressed: shared only with waiters that accept the encoding", async () => {
-		const res = () => new Response("x", { headers: { "content-encoding": "br" } });
-		const br = await share("/rs/c|o=http://localhost|i=0", res(), "gzip, deflate, br");
-		expect(br.every((c) => c.shared?.headers.get("content-encoding") === "br")).toBe(true);
-		const gz = await share("/rs/d|o=http://localhost|i=0", res(), "gzip");
-		expect(gz.every((c) => c.lead === null)).toBe(true);
+	test("compressed: as sent to waiters that accept it, decoded for the rest", async () => {
+		const res = () =>
+			new Response(Bun.zstdCompressSync(new TextEncoder().encode("boom")), {
+				status: 500,
+				headers: { "content-encoding": "zstd", "content-length": "13" },
+			});
+		const zstd = await share("/rs/c|o=http://localhost|i=0", res(), "gzip, br, zstd");
+		expect(zstd.every((c) => c.shared?.headers.get("content-encoding") === "zstd")).toBe(true);
+		const plain = await share("/rs/d|o=http://localhost|i=0", res(), "gzip, br");
+		for (const c of plain) {
+			expect(c.shared!.status).toBe(500);
+			expect(c.shared!.headers.get("content-encoding")).toBeNull();
+			expect(await c.shared!.text()).toBe("boom");
+		}
+		// Bytes it can't decode: the waiter builds its own.
+		const bad = new Response("x", { headers: { "content-encoding": "br" } });
+		const own = await share("/rs/d2|o=http://localhost|i=0", bad, "gzip");
+		expect(own.every((c) => c.lead === null)).toBe(true);
 	});
 
-	test("not shared: the caller says no, a Vary the key can't honor, a body too big", async () => {
-		const cases: [Response, boolean][] = [
-			[new Response("x"), false],
-			[new Response("x", { headers: { vary: "Accept-Encoding, Cookie" } }), true],
-			[new Response(new Uint8Array(3 * 1024 * 1024)), true],
+	test("loaderOptsOut: a loader's no-store/private or a Vary the key can't honor", () => {
+		expect(loaderOptsOut(undefined)).toBe(false);
+		expect(loaderOptsOut({ "cache-control": "max-age=60", vary: "Accept-Encoding" })).toBe(false);
+		expect(loaderOptsOut({ "cache-control": "private" })).toBe(true);
+		expect(loaderOptsOut({ vary: "Accept-Language" })).toBe(true);
+	});
+
+	test("not shared: the leader's own state, a Vary the key can't honor, a body too big", async () => {
+		const jar = new CookieJar("");
+		jar.set("sid", "1");
+		const left = new AbortController();
+		left.abort();
+		const cases: [Response, LeaderState][] = [
+			[new Response("x"), own({ optOut: true })],
+			[new Response("x"), own({ signal: left.signal })],
+			[new Response("x"), own({ cookies: jar })],
+			[new Response("x", { headers: { vary: "Accept-Encoding, Cookie" } }), own()],
+			[new Response(new Uint8Array(3 * 1024 * 1024)), own()],
 		];
-		for (const [i, [res, ok]] of cases.entries()) {
-			const claims = await share(`/rs/e${i}|o=http://localhost|i=0`, res, "", ok);
+		for (const [i, [res, state]] of cases.entries()) {
+			const claims = await share(`/rs/e${i}|o=http://localhost|i=0`, res, "", state);
 			expect(claims.every((c) => c.lead === null)).toBe(true);
 		}
 	});
@@ -422,18 +456,32 @@ describe("releaseSharing", () => {
 		const claim = await claimMiss(key);
 		const waiter = claimMiss(key);
 		const res = new Response("x");
-		releaseSharing(claim.lead!.release, res, true);
+		releaseSharing(claim.lead!, res, own());
 		// finalizeResponse appends the leader's cookies in place.
 		res.headers.append("set-cookie", "sid=leader");
 		const c = await waiter;
 		expect(c.shared!.headers.get("set-cookie")).toBeNull();
 	});
 
+	test("no waiters: released at once, without copying the body", async () => {
+		const key = "/rs/h|o=http://localhost|i=0";
+		const claim = await claimMiss(key);
+		expect(claim.lead!.waiting()).toBe(0);
+		releaseSharing(claim.lead!, new Response("x"), own());
+		// The gate is gone right away: the next miss leads.
+		const next = coalesceMiss(key);
+		expect(next.release).toBeInstanceOf(Function);
+		next.release!();
+	});
+
 	test("the leader's own body is still readable", async () => {
-		const claim = await claimMiss("/rs/f|o=http://localhost|i=0");
+		const key = "/rs/f|o=http://localhost|i=0";
+		const claim = await claimMiss(key);
+		const waiter = claimMiss(key);
 		const res = new Response("mine");
-		releaseSharing(claim.lead!.release, res, true);
+		releaseSharing(claim.lead!, res, own());
 		expect(await res.text()).toBe("mine");
+		expect(await (await waiter).shared!.text()).toBe("mine");
 	});
 });
 
