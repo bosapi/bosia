@@ -620,8 +620,8 @@ export function concatChunks(chunks: Uint8Array[]): Bytes {
 // Stampede protection for cache misses. The first miss on a key becomes the
 // leader (gets `release`); concurrent misses become waiters (get `wait`).
 // Waiters re-check cacheGet after the wait resolves — hit: serve it; miss
-// (leader skipped the write): build independently. Distinct from dedup(),
-// which shares the *result*; this shares only the *wait*.
+// (leader skipped the write: error, cookie, too big): reuse the response the
+// leader handed over with releaseSharing(), else build independently.
 //
 // INVARIANT: the leader must call release() exactly once, after its cacheSet
 // attempt completed or was skipped — callers guard with try/finally.
@@ -633,9 +633,18 @@ export function concatChunks(chunks: Uint8Array[]): Bytes {
 // claimMiss(); the first replaces the gate and leads with `stale: true` (and
 // must not join the stuck leader's dedup() call), the rest wait on it.
 
+/** The response a leader sent without caching it, replayed to its waiters. */
+export type SharedMiss = {
+	status: number;
+	headers: [string, string][];
+	body: Uint8Array<ArrayBuffer>;
+	encoding: string | null;
+};
+
 type MissGate = {
 	promise: Promise<void>;
-	release: () => void;
+	release: (shared?: SharedMiss) => void;
+	shared?: SharedMiss;
 	start: number;
 	/** Set by an expiry timer, so a waiter it woke never sees the gate as
 	 *  live (the timer may fire a little before the clock reads expired). */
@@ -662,32 +671,45 @@ function sweepGates(now: number): void {
 }
 
 /** `staleStart`: when the expired gate this lead replaced started (else -Infinity). */
-export type MissLead = { release: () => void; stale: boolean; staleStart: number };
+export type MissLead = {
+	release: (shared?: SharedMiss) => void;
+	stale: boolean;
+	staleStart: number;
+};
 
-export function coalesceMiss(
-	key: string,
-): (MissLead & { wait?: undefined }) | { wait: Promise<boolean>; release?: undefined } {
+export function coalesceMiss(key: string):
+	| (MissLead & { wait?: undefined })
+	| {
+			wait: Promise<boolean>;
+			/** The leader's response, once `wait` resolved true. */
+			shared: () => SharedMiss | undefined;
+			release?: undefined;
+	  } {
 	const now = performance.now();
 	const existing = missGates.get(key);
 	if (existing && !gateExpired(existing, now)) {
-		return { wait: waitWithTimeout(existing) };
+		return { wait: waitWithTimeout(existing), shared: () => existing.shared };
 	}
 	if (CACHE_WAIT_TIMEOUT > 0) sweepGates(now);
 	let resolve!: () => void;
 	const promise = new Promise<void>((r) => (resolve = r));
-	const release = () => {
+	const gate: MissGate = { promise, release: () => {}, start: now, expired: false };
+	gate.release = (shared) => {
 		// Idempotent, and never deletes a successor leader's gate.
-		if (missGates.get(key)?.promise === promise) missGates.delete(key);
+		if (missGates.get(key) === gate) missGates.delete(key);
+		gate.shared ??= shared;
 		resolve();
 	};
+	const release = gate.release;
 	// Replaces an expired gate; the old leader's release() won't touch this one.
-	missGates.set(key, { promise, release, start: now, expired: false });
+	missGates.set(key, gate);
 	return { release, stale: existing !== undefined, staleStart: existing?.start ?? -Infinity };
 }
 
 /**
  * Claim a cache miss: a hit some other request wrote while this one waited;
- * the lead (`lead.release()` exactly once, after the write or its skip);
+ * `shared` — the response the leader sent without caching it (a loader error,
+ * a page too big to cache); the lead (`lead.release()` exactly once, after the write or its skip);
  * `lead: null` — build without leading; or `aborted` — the client left while
  * waiting, don't build. A waiter whose gate expired re-claims once: the first
  * becomes the new (`stale`) leader and the rest wait on it, so a stuck leader
@@ -697,10 +719,12 @@ export function coalesceMiss(
 export async function claimMiss(
 	key: string,
 	signal?: AbortSignal,
+	acceptEncoding = "",
 ): Promise<
-	| { hit: CacheEntry; lead?: undefined; aborted?: undefined }
-	| { lead: MissLead | null; hit?: undefined; aborted?: undefined }
-	| { aborted: true; hit?: undefined; lead?: undefined }
+	| { hit: CacheEntry; shared?: undefined; lead?: undefined; aborted?: undefined }
+	| { shared: Response; hit?: undefined; lead?: undefined; aborted?: undefined }
+	| { lead: MissLead | null; hit?: undefined; shared?: undefined; aborted?: undefined }
+	| { aborted: true; hit?: undefined; shared?: undefined; lead?: undefined }
 > {
 	for (let round = 0; ; round++) {
 		const gate = coalesceMiss(key);
@@ -709,8 +733,47 @@ export async function claimMiss(
 		const hit = cacheGet(key);
 		if (hit) return { hit };
 		if (signal?.aborted) return { aborted: true };
+		const shared = finished ? gate.shared() : undefined;
+		// Same naive token check as serveCached; a client that can't read the
+		// leader's encoding builds its own.
+		if (shared && (!shared.encoding || acceptEncoding.includes(shared.encoding))) {
+			return {
+				shared: new Response(shared.body, { status: shared.status, headers: shared.headers }),
+			};
+		}
 		if (finished || round >= 1) return { lead: null };
 	}
+}
+
+/**
+ * Release a lead with the response it sent, so its waiters reuse it instead of
+ * all building at once (a failing loader ran once per waiter). The caller
+ * passes `share: false` when the response belongs to its own request: cookies
+ * the leader set (added to the response later), a loader's own `private` /
+ * `no-store` (it may read a cookie CACHE_KEYS doesn't cover), or a client that
+ * left (a loader using `request.signal` failed because of it). Also not
+ * shared: a Vary the key can't honor, a body too big to cache. Releases even
+ * if the copy can't be read.
+ */
+export function releaseSharing(
+	release: (shared?: SharedMiss) => void,
+	res: Response,
+	share: boolean,
+): void {
+	if (!share || varyBlocksCache(res.headers.get("vary"))) {
+		release();
+		return;
+	}
+	// Status and headers copied now: finalizeResponse edits the leader's
+	// headers in place (Set-Cookie, CORS) once this returns.
+	const status = res.status;
+	const headers = [...res.headers];
+	const encoding = res.headers.get("content-encoding");
+	// Cloned now, before the caller hands the body to the client.
+	readBodyForCache(res.clone()).then(
+		(body) => release(body ? { status, headers, body, encoding } : undefined),
+		() => release(),
+	);
 }
 
 /** True when the leader finished, false when the gate expired first. One

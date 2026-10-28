@@ -13,6 +13,8 @@ import {
 	cacheGet,
 	cacheSet,
 	claimMiss,
+	type MissLead,
+	releaseSharing,
 	collectTags,
 	depsReadIgnoredParams,
 	markWholeQueryRead,
@@ -773,7 +775,9 @@ export async function renderSSRStream(
 		(await routeCacheFlag(route));
 	const cacheable = cacheRead && req.method === "GET";
 	let cacheKey: string | null = null;
-	let releaseMiss: (() => void) | null = null;
+	let releaseMiss: MissLead["release"] | null = null;
+	// The loader's own `private`/`no-store`: its page isn't handed to waiters.
+	let loaderNoStore = false;
 	if (cacheRead) {
 		cacheKey = computeCacheKey(url, req, cookies as CookieJar);
 		if (!cacheBypass) {
@@ -790,8 +794,9 @@ export async function renderSSRStream(
 		if (cacheable && !cacheBypass) {
 			// Miss coalescing: the first miss leads the build; concurrent misses
 			// wait, then re-check the cache — see claimMiss().
-			const claim = await claimMiss(cacheKey, req.signal);
+			const claim = await claimMiss(cacheKey, req.signal, req.headers.get("accept-encoding") ?? "");
 			if (claim.hit) return serveCached(claim.hit, req);
+			if (claim.shared) return claim.shared;
 			// The client left while waiting: nobody reads this. 499 (nginx's
 			// "client closed request"), so logs don't count it as a server error.
 			if (claim.aborted) return new Response(null, { status: 499 });
@@ -800,10 +805,11 @@ export async function renderSSRStream(
 	}
 
 	// INVARIANT: releaseMiss must fire exactly once — a missed release() hangs
-	// coalesced waiters for the process lifetime. Every early return and throw
-	// below must stay inside this try; the cache-write path hands the release
-	// off to its deferred cacheSet by nulling releaseMiss first.
-	try {
+	// coalesced waiters for the process lifetime. build() runs inside the try
+	// below; the cache-write path hands the release off to its deferred
+	// cacheSet by nulling releaseMiss first. Any other response (an error page,
+	// a page too big to cache) goes to the waiters via releaseSharing().
+	const build = async (): Promise<Response> => {
 		// ── Pre-stream phase: metadata(), loaders, module imports and plugin
 		// fragments all start together, and all settle before committing to a 200,
 		// so a Redirect/HttpError from any of them still gets a proper response.
@@ -930,6 +936,7 @@ export async function renderSSRStream(
 				undefined,
 				nonce,
 			);
+		loaderNoStore = isNoStoreCacheControl(data.loaderHeaders?.["cache-control"]);
 
 		const [headExtras, bodyEndExtras] = await fragmentsP;
 
@@ -1097,6 +1104,16 @@ export async function renderSSRStream(
 		}
 
 		return compressBytes(fullBody, "text/html; charset=utf-8", req, 200, headers, sent);
+	};
+	try {
+		const res = await build();
+		if (releaseMiss) {
+			const share =
+				(cookies as CookieJar).outgoing.length === 0 && !loaderNoStore && !req.signal.aborted;
+			releaseSharing(releaseMiss, res, share);
+			releaseMiss = null;
+		}
+		return res;
 	} finally {
 		releaseMiss?.();
 	}

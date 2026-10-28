@@ -309,6 +309,36 @@ beforeAll(async () => {
 			`\treturn { title: "Judul SSR" };\n}\n`,
 	);
 
+	// A loader that fails after 300ms, and a counter of its runs.
+	mkdirSync(join(routes, "gagal"), { recursive: true });
+	writeFileSync(join(routes, "gagal", "+page.svelte"), `<p>Gagal</p>\n`);
+	writeFileSync(
+		join(routes, "gagal", "+page.server.ts"),
+		`export async function load() {\n` +
+			`\tconst g = globalThis as any;\n` +
+			`\tg.__gagal = (g.__gagal ?? 0) + 1;\n` +
+			`\tawait Bun.sleep(300);\n` +
+			`\tthrow new Error("db down");\n}\n`,
+	);
+	// A slow loader that marks its page private, so requests overlap.
+	mkdirSync(join(routes, "pribadi-lambat"), { recursive: true });
+	writeFileSync(join(routes, "pribadi-lambat", "+page.svelte"), `<p>Pribadi lambat</p>\n`);
+	writeFileSync(
+		join(routes, "pribadi-lambat", "+page.server.ts"),
+		`export async function load({ setHeaders }: any) {\n` +
+			`\tsetHeaders({ "cache-control": "private" });\n` +
+			`\tconst g = globalThis as any;\n` +
+			`\tg.__lambat = (g.__lambat ?? 0) + 1;\n` +
+			`\tconst runs = g.__lambat;\n` +
+			`\tawait Bun.sleep(200);\n` +
+			`\treturn { runs };\n}\n`,
+	);
+	mkdirSync(join(routes, "api", "gagal-runs"), { recursive: true });
+	writeFileSync(
+		join(routes, "api", "gagal-runs", "+server.ts"),
+		`export function GET() {\n\treturn Response.json({ runs: (globalThis as any).__gagal ?? 0 });\n}\n`,
+	);
+
 	// The first call never settles; later ones answer.
 	mkdirSync(join(routes, "macet"), { recursive: true });
 	writeFileSync(join(routes, "macet", "+page.svelte"), `<p>Macet</p>\n`);
@@ -836,5 +866,38 @@ describe("invalidate(path) on data endpoint keys", () => {
 		});
 		expect((await res.json()).evicted).toBeGreaterThan(0);
 		expect((await getData(path)).res.headers.get("x-bosia-cache")).toBeNull();
+	});
+});
+
+describe("concurrent misses on a failing loader", () => {
+	// Not cached (an error), so waiters used to rebuild all at once after the
+	// leader failed: N loader runs, and N-1 responses took twice as long.
+	// A new query each time: the API GET cache would replay the first count.
+	const runs = async () =>
+		(await (await fetch(`${origin}/api/gagal-runs?t=${performance.now()}`)).json()).runs as number;
+
+	test("SSR: one loader run, every request gets the leader's error page", async () => {
+		const before = await runs();
+		const all = await Promise.all(Array.from({ length: 100 }, () => fetch(`${origin}/gagal`)));
+		expect(all.every((r) => r.status === 500)).toBe(true);
+		expect((await all[99]!.text()).length).toBeGreaterThan(0);
+		expect((await runs()) - before).toBe(1);
+	});
+
+	test("data endpoint: one loader run, every request gets the error", async () => {
+		const before = await runs();
+		const all = await Promise.all(
+			Array.from({ length: 100 }, () => getData("/gagal.json?_invalidated=1")),
+		);
+		expect(all.every((r) => r.res.status === 500)).toBe(true);
+		expect((await runs()) - before).toBe(1);
+	});
+
+	test("a loader's own `private` page is not handed to concurrent requests", async () => {
+		// Each response carries its own run count, so 10 distinct pages = 10 builds.
+		const all = await Promise.all(
+			Array.from({ length: 10 }, async () => (await fetch(`${origin}/pribadi-lambat`)).text()),
+		);
+		expect(new Set(all).size).toBe(10);
 	});
 });

@@ -53,6 +53,8 @@ import {
 	cacheGet,
 	cacheSet,
 	claimMiss,
+	type MissLead,
+	releaseSharing,
 	collectTags,
 	depsReadIgnoredParams,
 	stripIgnoredParams,
@@ -409,9 +411,15 @@ async function resolve(event: RequestEvent): Promise<Response> {
 	if (dataReq) {
 		const { routeUrl, invalidatedBits, fresh } = dataReq;
 		// INVARIANT: once set, releaseDataMiss must fire exactly once — see the
-		// API-route cache below for the same contract.
-		let releaseDataMiss: (() => void) | null = null;
-		try {
+		// API-route cache below for the same contract. build() and fail() run
+		// inside the try below; a response that isn't cached (a loader error, a
+		// body too big) goes to the waiters via releaseSharing().
+		// Asserted, not annotated: TS would narrow it to null, but build() sets it.
+		let releaseDataMiss = null as MissLead["release"] | null;
+		// The loader's own `private`/`no-store` (not the one set for a cookie
+		// read): its data isn't handed to waiters.
+		let loaderNoStore = false;
+		const build = async (): Promise<Response> => {
 			const pageMatch = (await routesFor(request, routeUrl.pathname, true)).page;
 			// Build mask from `?_invalidated=<bits>` — see buildMaskFromBits. A page
 			// '0' skips the page loader; a layout '0' still runs the loader (it may
@@ -500,8 +508,13 @@ async function resolve(event: RequestEvent): Promise<Response> {
 				}
 				const hit = cacheGet(cacheKey);
 				if (hit) return serveCached(hit, request);
-				const claim = await claimMiss(cacheKey, request.signal);
+				const claim = await claimMiss(
+					cacheKey,
+					request.signal,
+					request.headers.get("accept-encoding") ?? "",
+				);
 				if (claim.hit) return serveCached(claim.hit, request);
+				if (claim.shared) return claim.shared;
 				if (claim.aborted) return new Response(null, { status: 499 });
 				if (claim.lead) {
 					releaseDataMiss = claim.lead.release;
@@ -540,6 +553,7 @@ async function resolve(event: RequestEvent): Promise<Response> {
 			}
 			// loaderHeaders must not leak into the JSON body the client router consumes.
 			const { loaderHeaders = {}, ...payload } = result.data;
+			loaderNoStore = isNoStoreCacheControl(loaderHeaders["cache-control"]);
 			const extra: Record<string, string> = { "cache-control": cc, ...loaderHeaders };
 			// Privacy beats intent: cookie-derived responses stay private even if
 			// a loader set its own cache-control.
@@ -598,7 +612,8 @@ async function resolve(event: RequestEvent): Promise<Response> {
 				});
 			}
 			return compressBytes(body, "application/json", request, 200, extra, sent);
-		} catch (err) {
+		};
+		const fail = async (err: unknown): Promise<Response> => {
 			if (isRedirect(err)) {
 				return compress(
 					JSON.stringify({ redirect: err.location, status: err.status }),
@@ -635,6 +650,16 @@ async function resolve(event: RequestEvent): Promise<Response> {
 				});
 			}
 			return Response.json({ error: "Internal Server Error" }, { status: 500 });
+		};
+		try {
+			const res = await build().catch(fail);
+			if (releaseDataMiss) {
+				const share =
+					(cookies as CookieJar).outgoing.length === 0 && !loaderNoStore && !request.signal.aborted;
+				releaseSharing(releaseDataMiss, res, share);
+				releaseDataMiss = null;
+			}
+			return res;
 		} finally {
 			releaseDataMiss?.();
 		}

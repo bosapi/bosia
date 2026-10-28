@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [0.8.35] - 2026-10-29
+
+### Changed
+
+- Response cache guide (EN + ID): requests waiting on a failed page now share its error.
+
 ## [0.8.34] - 2026-10-28
 
 ### Added

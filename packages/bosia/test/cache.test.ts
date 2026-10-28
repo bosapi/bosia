@@ -6,6 +6,7 @@ import {
 	cacheClear,
 	cacheGet,
 	cacheSet,
+	claimMiss,
 	coalesceMiss,
 	collectTags,
 	computeCacheKey,
@@ -21,6 +22,7 @@ import {
 	parseIgnoreParams,
 	parseMs,
 	readBodyForCache,
+	releaseSharing,
 	serveCached,
 	stripIgnoredParams,
 	varyBlocksCache,
@@ -360,6 +362,78 @@ describe("coalesceMiss", () => {
 		const third = coalesceMiss(key);
 		expect(third.wait).toBeInstanceOf(Promise);
 		second.release!();
+	});
+});
+
+// ─── releaseSharing ──────────────────────────────────────
+
+describe("releaseSharing", () => {
+	// A leader that skipped the cache write hands its response to the waiters.
+	async function share(key: string, res: Response, accept = "", ok = true) {
+		const claim = await claimMiss(key);
+		const waiters = Array.from({ length: 5 }, () => claimMiss(key, undefined, accept));
+		releaseSharing(claim.lead!.release, res, ok);
+		return Promise.all(waiters);
+	}
+
+	test("a failed build runs once: waiters reuse the leader's error response", async () => {
+		const claims = await share(
+			"/rs/a|o=http://localhost|i=0",
+			new Response("boom", { status: 500, headers: { "content-type": "text/html" } }),
+		);
+		for (const c of claims) {
+			expect(c.lead).toBeUndefined();
+			expect(c.shared!.status).toBe(500);
+			expect(c.shared!.headers.get("content-type")).toBe("text/html");
+			expect(await c.shared!.text()).toBe("boom");
+		}
+	});
+
+	test("a framework `private` (cookies read) is shared: the key carries the identity", async () => {
+		const claims = await share(
+			"/rs/b|o=http://localhost|i=0",
+			new Response("{}", { headers: { "cache-control": "private, no-cache" } }),
+		);
+		expect(claims.every((c) => c.shared)).toBe(true);
+	});
+
+	test("compressed: shared only with waiters that accept the encoding", async () => {
+		const res = () => new Response("x", { headers: { "content-encoding": "br" } });
+		const br = await share("/rs/c|o=http://localhost|i=0", res(), "gzip, deflate, br");
+		expect(br.every((c) => c.shared?.headers.get("content-encoding") === "br")).toBe(true);
+		const gz = await share("/rs/d|o=http://localhost|i=0", res(), "gzip");
+		expect(gz.every((c) => c.lead === null)).toBe(true);
+	});
+
+	test("not shared: the caller says no, a Vary the key can't honor, a body too big", async () => {
+		const cases: [Response, boolean][] = [
+			[new Response("x"), false],
+			[new Response("x", { headers: { vary: "Accept-Encoding, Cookie" } }), true],
+			[new Response(new Uint8Array(3 * 1024 * 1024)), true],
+		];
+		for (const [i, [res, ok]] of cases.entries()) {
+			const claims = await share(`/rs/e${i}|o=http://localhost|i=0`, res, "", ok);
+			expect(claims.every((c) => c.lead === null)).toBe(true);
+		}
+	});
+
+	test("headers are copied at release, not after the leader's response is finalized", async () => {
+		const key = "/rs/g|o=http://localhost|i=0";
+		const claim = await claimMiss(key);
+		const waiter = claimMiss(key);
+		const res = new Response("x");
+		releaseSharing(claim.lead!.release, res, true);
+		// finalizeResponse appends the leader's cookies in place.
+		res.headers.append("set-cookie", "sid=leader");
+		const c = await waiter;
+		expect(c.shared!.headers.get("set-cookie")).toBeNull();
+	});
+
+	test("the leader's own body is still readable", async () => {
+		const claim = await claimMiss("/rs/f|o=http://localhost|i=0");
+		const res = new Response("mine");
+		releaseSharing(claim.lead!.release, res, true);
+		expect(await res.text()).toBe("mine");
 	});
 });
 
