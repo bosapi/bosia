@@ -46,6 +46,7 @@ import {
 	isDev,
 	withPreloadLink,
 	type Encoded,
+	missLeaders,
 } from "./html.ts";
 import type { Metadata } from "./hooks.ts";
 import { loadPlugins } from "./config.ts";
@@ -250,12 +251,18 @@ function stampErrorContext(
 
 type WithLoaderHeaders = { loaderHeaders?: Record<string, string> };
 
-/** What the loaders setHeaders()'d before loadRouteData threw, carried on the
- *  error so every request joined to the same dedup() run can still tell a
- *  `private` or `Vary` page from one it may share. */
-function stampLoaderHeaders<T>(err: T, headers: Record<string, string>): T {
-	(err as WithLoaderHeaders).loaderHeaders ??= headers;
-	return err;
+/**
+ * This request's stand-in for an error a loader threw, carrying what the
+ * loaders setHeaders()'d, so every request joined to the same dedup() run can
+ * still tell a `private` or `Vary` page from one it may share. Its prototype
+ * is the error (brand, status, message, location all read through), and the
+ * user's object is never written to: a module-level error constant thrown by
+ * two requests at once would otherwise carry one's headers into the other.
+ */
+function ownError<T extends object>(err: T, headers: Record<string, string>): T {
+	const own = Object.create(err) as T & WithLoaderHeaders;
+	own.loaderHeaders = headers;
+	return own;
 }
 
 export function thrownLoaderHeaders(err: unknown): Record<string, string> | undefined {
@@ -632,27 +639,29 @@ export async function loadRouteData(
 					() => {},
 				);
 			}
-			if (isRedirect(err)) throw stampLoaderHeaders(err, loaderHeaders);
+			if (isRedirect(err)) throw ownError(err, loaderHeaders);
 			if (isHttpError(err)) {
+				const own = ownError(err, loaderHeaders);
 				stampErrorContext(
-					err,
+					own,
 					ls.depth,
 					"layout",
 					layoutData.map((d) => d ?? {}),
 				);
-				throw stampLoaderHeaders(err, loaderHeaders);
+				throw own;
 			}
 			if (isDev) console.error("Layout server load error:", err);
 			else console.error("Layout server load error:", (err as Error).message ?? err);
 			if (isDev) reportDevErrorFromCatch(err);
-			const wrapped = new HttpError(500, "Internal Server Error");
+			// Made here, not the user's: carries the headers itself.
+			const wrapped = Object.assign(new HttpError(500, "Internal Server Error"), { loaderHeaders });
 			stampErrorContext(
 				wrapped,
 				ls.depth,
 				"layout",
 				layoutData.map((d) => d ?? {}),
 			);
-			throw stampLoaderHeaders(wrapped, loaderHeaders);
+			throw wrapped;
 		}
 	}
 
@@ -664,27 +673,29 @@ export async function loadRouteData(
 		try {
 			({ data: pageData, deps: pageDeps, csr, ssr } = await pageP);
 		} catch (err) {
-			if (isRedirect(err)) throw stampLoaderHeaders(err, loaderHeaders);
+			if (isRedirect(err)) throw ownError(err, loaderHeaders);
 			if (isHttpError(err)) {
+				const own = ownError(err, loaderHeaders);
 				stampErrorContext(
-					err,
+					own,
 					route.layoutModules.length,
 					"page",
 					layoutData.map((d) => d ?? {}),
 				);
-				throw stampLoaderHeaders(err, loaderHeaders);
+				throw own;
 			}
 			if (isDev) console.error("Page server load error:", err);
 			else console.error("Page server load error:", (err as Error).message ?? err);
 			if (isDev) reportDevErrorFromCatch(err);
-			const wrapped = new HttpError(500, "Internal Server Error");
+			// Made here, not the user's: carries the headers itself.
+			const wrapped = Object.assign(new HttpError(500, "Internal Server Error"), { loaderHeaders });
 			stampErrorContext(
 				wrapped,
 				route.layoutModules.length,
 				"page",
 				layoutData.map((d) => d ?? {}),
 			);
-			throw stampLoaderHeaders(wrapped, loaderHeaders);
+			throw wrapped;
 		}
 	}
 
@@ -814,7 +825,10 @@ export async function renderSSRStream(
 			// The client left while waiting: nobody reads this. 499 (nginx's
 			// "client closed request"), so logs don't count it as a server error.
 			if (claim.aborted) return new Response(null, { status: 499 });
-			if (claim.lead) missLead = claim.lead;
+			if (claim.lead) {
+				missLead = claim.lead;
+				missLeaders.add(req);
+			}
 		}
 	}
 
@@ -1078,12 +1092,16 @@ export async function renderSSRStream(
 				const tags = collectTags(aboveDeps, data.pageDeps ?? null);
 				const queryAware = depsReadIgnoredParams(aboveDeps, data.pageDeps ?? null);
 				const keyForWrite = cacheKey;
+				// Encoded before the handoff: if it throws, the finally still
+				// releases the gate.
+				const encoded = encodeForRequest(fullBody, req, "cache");
+				sent = encoded;
 				// Hand the gate release to the deferred write: waiters resume only
 				// after cacheSet ran, so their re-check hits.
 				const rel = missLead?.release;
 				missLead = null;
-				const encoded = encodeForRequest(fullBody, req, "cache");
-				sent = encoded;
+				// Nothing will share this response: don't keep its plain bytes.
+				missLeaders.delete(req);
 				deferCacheWrite(() => {
 					try {
 						const { gzip, brotli } = buildCompressedVariants(
@@ -1130,6 +1148,7 @@ export async function renderSSRStream(
 		return res;
 	} finally {
 		missLead?.release();
+		missLeaders.delete(req);
 	}
 }
 
@@ -1465,8 +1484,7 @@ export async function renderErrorPage(
 	if (isDev) {
 		return dev500Response({ request: req, status, message, bodyEndExtras });
 	}
-	return new Response(message, {
-		status,
-		headers: { "Content-Type": "text/plain; charset=utf-8" },
-	});
+	// Through compress(): a miss leader's bytes are recorded, so its waiters
+	// get this page too (releaseSharing).
+	return compress(message, "text/plain; charset=utf-8", req, status);
 }

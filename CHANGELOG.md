@@ -11,6 +11,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 ### Fixed
 
 - When a page's loader fails, requests arriving at the same time share one error, not one run each.
+- A shared error keeps a loader's `private` or `Vary`: those requests still build their own.
+- Waiters get the shared error in a compression their browser reads, or uncompressed if needed.
 
 ## [1.2.11] - 2026-10-28
 

@@ -13,11 +13,11 @@ import type { CookieJar } from "./cookies.ts";
 import { dedupKey } from "./dedup.ts";
 import {
 	compressionOn,
-	decodeBytes,
 	encodeBytes,
 	pickEncoding,
 	PRECOMPRESSED,
-	type StoredEncoding,
+	sentBodies,
+	type Encoding,
 	varyWithEncoding,
 } from "./html.ts";
 import { matchesEtag } from "./etag.ts";
@@ -651,20 +651,23 @@ export function concatChunks(chunks: Uint8Array[]): Bytes {
 /** The response a leader sent without caching it, replayed to its waiters. */
 export type SharedMiss = {
 	status: number;
+	/** Without Content-Encoding / Content-Length: set per waiter. */
 	headers: [string, string][];
-	body: Uint8Array<ArrayBuffer>;
-	encoding: string | null;
-	/** For the waiters that can't read `encoding`: `body` decoded, then
-	 *  re-encoded to what they accept, each made once. Null: too big decoded,
-	 *  or it wouldn't decode — those waiters build their own. */
-	variants?: Partial<Record<"identity" | StoredEncoding, Uint8Array<ArrayBuffer>>> | null;
+	/** What the leader sent it in; null for as is. */
+	encoding: Encoding | null;
+	/** The body by encoding, `identity` the plain bytes. A waiter that can't
+	 *  read the leader's encoding gets one it can, made once per gate. */
+	bodies: Partial<Record<"identity" | Encoding, Uint8Array<ArrayBuffer>>>;
+	/** A re-encode threw: later waiters take the plain body. */
+	reencodeFailed?: boolean;
 };
 
 type MissGate = {
 	promise: Promise<void>;
 	release: (shared?: SharedMiss) => void;
 	shared?: SharedMiss;
-	/** Requests still waiting on this gate: no copy is made for none. */
+	/** Requests that waited on this gate, less those whose wait timed out (a
+	 *  client that left still counts): no copy is made for none. */
 	waiters: number;
 	start: number;
 	/** Set by an expiry timer, so a waiter it woke never sees the gate as
@@ -766,47 +769,37 @@ export async function claimMiss(
 		if (shared) {
 			// Same naive token check as serveCached. Otherwise re-encoded: a zstd
 			// leader (Chrome) would send every Safari waiter off to build its own.
-			if (!shared.encoding || acceptEncoding.includes(shared.encoding)) {
-				return {
-					shared: new Response(shared.body, {
-						...PRECOMPRESSED,
-						status: shared.status,
-						headers: shared.headers,
-					}),
-				};
+			let enc =
+				!shared.encoding || acceptEncoding.includes(shared.encoding)
+					? shared.encoding
+					: shared.reencodeFailed
+						? null
+						: pickEncoding(acceptEncoding);
+			if (enc && !shared.bodies[enc]) {
+				try {
+					shared.bodies[enc] = encodeBytes(shared.bodies.identity!, enc);
+				} catch (err) {
+					// Tried once per gate; this waiter and the rest get it plain.
+					console.error("Cache: re-encoding the shared response failed:", err);
+					shared.reencodeFailed = true;
+					enc = null;
+				}
 			}
-			const enc = pickEncoding(acceptEncoding);
-			const body = sharedVariant(shared, enc ?? "identity");
-			if (body) {
-				const headers = shared.headers.filter(
-					([k]) => k !== "content-encoding" && k !== "content-length",
-				);
-				if (enc) headers.push(["content-encoding", enc]);
-				return {
-					shared: new Response(body, { ...PRECOMPRESSED, status: shared.status, headers }),
-				};
-			}
+			const headers: [string, string][] = enc
+				? [...shared.headers, ["content-encoding", enc]]
+				: shared.headers;
+			const body = shared.bodies[enc ?? "identity"]!;
+			return {
+				// Flagged only when encoded, as compressBytes does: Workers compresses the rest.
+				// An empty body goes as null: Workers rejects any body on a 204/304.
+				shared: new Response(body.length ? body : null, {
+					...(enc ? PRECOMPRESSED : {}),
+					status: shared.status,
+					headers,
+				}),
+			};
 		}
 		if (finished || round >= 1) return { lead: null };
-	}
-}
-
-/** The leader's body in `enc`, made once per gate. The decoded copy is capped
- *  like a cache entry: the cap on `body` only bounds the compressed bytes. */
-function sharedVariant(
-	shared: SharedMiss,
-	enc: "identity" | StoredEncoding,
-): Uint8Array<ArrayBuffer> | null {
-	if (shared.variants === null) return null;
-	const variants = (shared.variants ??= {});
-	if (variants[enc]) return variants[enc];
-	try {
-		const plain = (variants.identity ??= decodeBytes(shared.body, shared.encoding!));
-		if (!bodyFitsCache(plain.length)) throw new Error("too big");
-		return (variants[enc] = enc === "identity" ? plain : encodeBytes(plain, enc));
-	} catch {
-		shared.variants = null;
-		return null;
 	}
 }
 
@@ -825,34 +818,51 @@ export type LeaderState = {
  * all building at once (a failing loader ran once per waiter). Not shared
  * when nobody waits, or when the response belongs to the leader's request:
  * cookies it set (added to the response later), a loader's own `private` /
- * `no-store` / `Vary`, a 429 (rate limits are per client), a client that left (a loader using `request.signal` failed
- * because of it). Also not: a Vary the key can't honor, a body too big to
- * cache. Releases even if the copy can't be read.
+ * `no-store` / `Vary`, a 429 (rate limits are per client), a client that left
+ * (a loader using `request.signal` failed because of it). Also not: a Vary the
+ * key can't honor, a body too big to cache. Releases whatever goes wrong: the
+ * leader's own response still goes out.
  */
 export function releaseSharing(lead: MissLead, res: Response, own: LeaderState): void {
-	if (
-		lead.waiting() === 0 ||
-		res.status === 429 ||
-		own.optOut ||
-		own.signal.aborted ||
-		(own.cookies as CookieJar).outgoing.length > 0 ||
-		varyBlocksCache(res.headers.get("vary"))
-	) {
+	// Taken out at once: past this call only a gate with waiters needs them.
+	const sent = sentBodies.get(res);
+	sentBodies.delete(res);
+	try {
+		if (
+			lead.waiting() === 0 ||
+			// Rate limits go by IP, which the key doesn't hold. A 401/403 is
+			// shared: the key holds the identity CACHE_KEYS reads.
+			res.status === 429 ||
+			own.optOut ||
+			own.signal.aborted ||
+			(own.cookies as CookieJar).outgoing.length > 0 ||
+			varyBlocksCache(res.headers.get("vary"))
+		) {
+			lead.release();
+			return;
+		}
+		// A redirect has no body. Any other response not from compressBytes
+		// (a dev error page) isn't shared.
+		if (!sent && res.body !== null) return lead.release();
+		const plain = sent?.plain ?? new Uint8Array(new ArrayBuffer(0));
+		// The plain size is known: one too big to cache isn't even copied.
+		if (!bodyFitsCache(plain.length)) return lead.release();
+		// Status and headers copied now: finalizeResponse edits the leader's
+		// headers in place (Set-Cookie, CORS) once this returns.
+		const status = res.status;
+		const headers = [...res.headers].filter(
+			([k]) => k !== "content-encoding" && k !== "content-length",
+		);
+		const bodies: SharedMiss["bodies"] = { identity: plain };
+		if (sent?.encoded) bodies[sent.encoded.enc] = sent.encoded.encoded;
+		// Built from the leader's identity, as a cache write is: same warning.
+		warnUncoveredCookies(own.cookies);
+		lead.release({ status, headers, encoding: sent?.encoded?.enc ?? null, bodies });
+	} catch (err) {
+		// The waiters build their own; the leader's response still goes out.
+		console.error("Cache: sharing the leader's response failed:", err);
 		lead.release();
-		return;
 	}
-	// Built from the leader's identity, as a cache write is: same warning.
-	warnUncoveredCookies(own.cookies);
-	// Status and headers copied now: finalizeResponse edits the leader's
-	// headers in place (Set-Cookie, CORS) once this returns.
-	const status = res.status;
-	const headers = [...res.headers];
-	const encoding = res.headers.get("content-encoding");
-	// Cloned now, before the caller hands the body to the client.
-	readBodyForCache(res.clone()).then(
-		(body) => lead.release(body ? { status, headers, body, encoding } : undefined),
-		() => lead.release(),
-	);
 }
 
 /** True when the leader finished, false when the gate expired first. One

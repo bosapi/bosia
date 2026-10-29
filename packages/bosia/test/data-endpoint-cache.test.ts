@@ -320,6 +320,21 @@ beforeAll(async () => {
 			`\tawait Bun.sleep(300);\n` +
 			`\tthrow new Error("db down");\n}\n`,
 	);
+	// Same, with an error page big enough to go out compressed.
+	mkdirSync(join(routes, "gagal-besar"), { recursive: true });
+	writeFileSync(join(routes, "gagal-besar", "+page.svelte"), `<p>Gagal</p>\n`);
+	writeFileSync(
+		join(routes, "gagal-besar", "+error.svelte"),
+		`<p>${"Maaf, server sedang bermasalah. ".repeat(200)}</p>\n`,
+	);
+	writeFileSync(
+		join(routes, "gagal-besar", "+page.server.ts"),
+		`export async function load() {\n` +
+			`\tconst g = globalThis as any;\n` +
+			`\tg.__gagal = (g.__gagal ?? 0) + 1;\n` +
+			`\tawait Bun.sleep(300);\n` +
+			`\tthrow new Error("db down");\n}\n`,
+	);
 	// A slow loader that marks its page private, so requests overlap.
 	mkdirSync(join(routes, "pribadi-lambat"), { recursive: true });
 	writeFileSync(join(routes, "pribadi-lambat", "+page.svelte"), `<p>Pribadi lambat</p>\n`);
@@ -363,6 +378,49 @@ beforeAll(async () => {
 				`\tconst { runs } = await parent();\n\terror(404, \`Tidak ada \${runs}\`);\n}\n`,
 		);
 	}
+	// Data that can't be sent (JSON.stringify throws on a BigInt), from a
+	// private loader and from a plain one.
+	for (const [dir, header, counter] of [
+		["pribadi-bigint", `setHeaders({ "cache-control": "private" });\n\t`, "__bigint"],
+		["bigint", "", "__bigint2"],
+	]) {
+		mkdirSync(join(routes, dir), { recursive: true });
+		writeFileSync(join(routes, dir, "+page.svelte"), `<p>never</p>\n`);
+		writeFileSync(
+			join(routes, dir, "+page.server.ts"),
+			`export async function load({ setHeaders }: any) {\n` +
+				`\t${header}const g = globalThis as any;\n` +
+				`\tg.${counter} = (g.${counter} ?? 0) + 1;\n` +
+				`\tawait Bun.sleep(200);\n` +
+				`\treturn { n: 1n };\n}\n`,
+		);
+	}
+	mkdirSync(join(routes, "api", "bigint-runs"), { recursive: true });
+	writeFileSync(
+		join(routes, "api", "bigint-runs", "+server.ts"),
+		`export function GET() {\n\tconst g = globalThis as any;\n` +
+			`\treturn Response.json({ runs: g.__bigint ?? 0, plain: g.__bigint2 ?? 0 });\n}\n`,
+	);
+	// One error object kept at module level and thrown by every request.
+	mkdirSync(join(routes, "konstan"), { recursive: true });
+	writeFileSync(
+		join(routes, "konstan", "hilang.ts"),
+		`import { error } from "bosia";\n` +
+			`export const HILANG = (() => {\n\ttry {\n\t\terror(404, "Hilang");\n\t} catch (e) {\n\t\treturn e;\n\t}\n})();\n`,
+	);
+	writeFileSync(join(routes, "konstan", "+page.svelte"), `<p>never</p>\n`);
+	writeFileSync(
+		join(routes, "konstan", "+page.server.ts"),
+		`import { HILANG } from "./hilang.ts";\n` +
+			`export function load({ setHeaders }: any) {\n` +
+			`\tsetHeaders({ "cache-control": "private" });\n\tthrow HILANG;\n}\n`,
+	);
+	mkdirSync(join(routes, "api", "konstan-bersih"), { recursive: true });
+	writeFileSync(
+		join(routes, "api", "konstan-bersih", "+server.ts"),
+		`import { HILANG } from "../../konstan/hilang.ts";\n` +
+			`export function GET() {\n\treturn Response.json({ own: Object.keys(HILANG) });\n}\n`,
+	);
 	mkdirSync(join(routes, "api", "gagal-runs"), { recursive: true });
 	writeFileSync(
 		join(routes, "api", "gagal-runs", "+server.ts"),
@@ -914,6 +972,22 @@ describe("concurrent misses on a failing loader", () => {
 		expect((await runs()) - before).toBe(1);
 	});
 
+	test("SSR: a compressed error page is shared too, in each client's encoding", async () => {
+		const before = await runs();
+		const all = await Promise.all(
+			Array.from({ length: 20 }, (_, i) =>
+				fetch(`${origin}/gagal-besar`, {
+					headers: { "accept-encoding": i % 2 ? "gzip, br, zstd" : "gzip, br" },
+					decompress: false,
+				} as RequestInit),
+			),
+		);
+		expect(all.every((r) => r.status === 500)).toBe(true);
+		const encodings = new Set(all.map((r) => r.headers.get("content-encoding")));
+		expect(encodings.has(null)).toBe(false);
+		expect((await runs()) - before).toBe(1);
+	});
+
 	test("data endpoint: one loader run, every request gets the error", async () => {
 		const before = await runs();
 		const all = await Promise.all(
@@ -934,6 +1008,35 @@ describe("concurrent misses on a failing loader", () => {
 		expect((await fresh).res.status).toBe(500);
 		expect(all.every((r) => r.res.status === 500)).toBe(true);
 		expect((await runs()) - before).toBe(1);
+	});
+
+	test("data endpoint: nor its 500 when its data fails to serialize", async () => {
+		const all = await Promise.all(
+			Array.from({ length: 10 }, () => getData("/pribadi-bigint.json?_invalidated=1")),
+		);
+		expect(all.every((r) => r.res.status === 500)).toBe(true);
+		const res = await fetch(`${origin}/api/bigint-runs?t=${performance.now()}`);
+		// The leader's run, then one more the waiters share through dedup().
+		expect(((await res.json()) as { runs: number }).runs).toBe(2);
+	});
+
+	test("data endpoint: a plain loader's unsendable data is one 500 for all", async () => {
+		const all = await Promise.all(
+			Array.from({ length: 10 }, () => getData("/bigint.json?_invalidated=1")),
+		);
+		expect(all.every((r) => r.res.status === 500)).toBe(true);
+		const res = await fetch(`${origin}/api/bigint-runs?t=${performance.now()}`);
+		expect(((await res.json()) as { plain: number }).plain).toBe(1);
+	});
+
+	test("an error object a module keeps is never written to", async () => {
+		const ssr = await fetch(`${origin}/konstan`);
+		expect(ssr.status).toBe(404);
+		expect((await getData("/konstan.json?_invalidated=1")).res.status).toBe(404);
+		const res = await fetch(`${origin}/api/konstan-bersih?t=${performance.now()}`);
+		const { own } = (await res.json()) as { own: string[] };
+		expect(own).not.toContain("loaderHeaders");
+		expect(own).not.toContain("errorDepth");
 	});
 
 	test("a loader's own `private` page is not handed to concurrent requests", async () => {

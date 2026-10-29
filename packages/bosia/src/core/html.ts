@@ -1,10 +1,4 @@
-import {
-	brotliCompressSync,
-	brotliDecompressSync,
-	gunzipSync,
-	gzipSync,
-	constants as zlibConstants,
-} from "node:zlib";
+import { brotliCompressSync, gzipSync, constants as zlibConstants } from "node:zlib";
 
 import { readArtifact } from "./artifacts.ts";
 import { nonceAttr } from "./csp.ts";
@@ -652,13 +646,6 @@ export function encodeBytes(
 	return new Uint8Array(out) as Uint8Array<ArrayBuffer>;
 }
 
-/** Undo `encodeBytes`. Only ever runs on a body this server compressed. */
-export function decodeBytes(bytes: Uint8Array, enc: string): Uint8Array<ArrayBuffer> {
-	if (enc === "zstd") return Bun.zstdDecompressSync(bytes) as Uint8Array<ArrayBuffer>;
-	const out = enc === "br" ? brotliDecompressSync(bytes) : gunzipSync(bytes);
-	return new Uint8Array(out) as Uint8Array<ArrayBuffer>;
-}
-
 export type Encoded = { enc: Encoding; encoded: Uint8Array<ArrayBuffer> };
 
 /** The body this client gets, or null when it goes out uncompressed. */
@@ -699,6 +686,18 @@ export function varyWithEncoding(vary: string | undefined): string {
 	return `${vary}, Accept-Encoding`;
 }
 
+/** Requests leading a cache miss: only their compressBytes() responses keep
+ *  the plain bytes, so every other response can drop them once encoded. */
+export const missLeaders = new WeakSet<Request>();
+
+/** The bytes behind a miss leader's compressBytes() response, before and
+ *  after encoding: handed to its waiters (releaseSharing) without reading
+ *  the body back or decoding it. */
+export const sentBodies = new WeakMap<
+	Response,
+	{ plain: Uint8Array<ArrayBuffer>; encoded: Encoded | null }
+>();
+
 /** `encoded`: the result of `encodeForRequest` when the caller already has it
  *  (a cache write reuses the same bytes); omitted, it is built here. */
 export function compressBytes(
@@ -716,12 +715,13 @@ export function compressBytes(
 		...extraHeaders,
 		vary: varyWithEncoding(extraHeaders?.vary),
 	};
-	if (encoded) {
-		return new Response(encoded.encoded, {
-			...PRECOMPRESSED,
-			status,
-			headers: { ...headers, "content-encoding": encoded.enc },
-		});
-	}
-	return new Response(bytes, { status, headers });
+	const res = encoded
+		? new Response(encoded.encoded, {
+				...PRECOMPRESSED,
+				status,
+				headers: { ...headers, "content-encoding": encoded.enc },
+			})
+		: new Response(bytes, { status, headers });
+	if (missLeaders.has(req)) sentBodies.set(res, { plain: bytes, encoded });
+	return res;
 }

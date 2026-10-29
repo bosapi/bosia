@@ -32,6 +32,7 @@ import {
 	type Encoded,
 	preloadLinkHeader,
 	compressionOn,
+	missLeaders,
 } from "./html.ts";
 import { dev500WithPlugins } from "./dev-500.ts";
 import { OUT_DIR } from "./paths.ts";
@@ -521,6 +522,7 @@ async function resolve(event: RequestEvent): Promise<Response> {
 				if (claim.aborted) return new Response(null, { status: 499 });
 				if (claim.lead) {
 					dataLead = claim.lead;
+					missLeaders.add(request);
 					// It replaced a stuck leader: start a new loader run, which
 					// later requests join, instead of joining the stuck one (a
 					// call that began within 1s of the stuck gate, not a later
@@ -579,11 +581,14 @@ async function resolve(event: RequestEvent): Promise<Response> {
 				const aboveDeps = [...(result.data.layoutDeps ?? []), result.metaDeps];
 				const tags = collectTags(aboveDeps, result.data.pageDeps ?? null);
 				const queryAware = depsReadIgnoredParams(aboveDeps, result.data.pageDeps ?? null);
-				const rel = dataLead?.release;
-				dataLead = null;
 				// Encoded once at cache quality and shared by response and entry.
+				// Before the handoff: if it throws, the 500 goes to the waiters.
 				const encoded = encodeForRequest(body, request, "cache");
 				sent = encoded;
+				const rel = dataLead?.release;
+				dataLead = null;
+				// Nothing will share this response: don't keep its plain bytes.
+				missLeaders.delete(request);
 				deferCacheWrite(() => {
 					try {
 						const { gzip, brotli } = buildCompressedVariants(
@@ -616,7 +621,8 @@ async function resolve(event: RequestEvent): Promise<Response> {
 			return compressBytes(body, "application/json", request, 200, extra, sent);
 		};
 		const fail = async (err: unknown): Promise<Response> => {
-			ownHeaders = thrownLoaderHeaders(err);
+			// Thrown after the loaders finished (the JSON didn't serialize): keep theirs.
+			ownHeaders = thrownLoaderHeaders(err) ?? ownHeaders;
 			if (isRedirect(err)) {
 				return compress(
 					JSON.stringify({ redirect: err.location, status: err.status }),
@@ -652,7 +658,14 @@ async function resolve(event: RequestEvent): Promise<Response> {
 					detail,
 				});
 			}
-			return Response.json({ error: "Internal Server Error" }, { status: 500 });
+			// Through compress(), not Response.json: its bytes are recorded, so
+			// the waiters get this 500 too.
+			return compress(
+				JSON.stringify({ error: "Internal Server Error" }),
+				"application/json",
+				request,
+				500,
+			);
 		};
 		try {
 			const res = await build().catch(fail);
@@ -667,6 +680,7 @@ async function resolve(event: RequestEvent): Promise<Response> {
 			return res;
 		} finally {
 			dataLead?.release();
+			missLeaders.delete(request);
 		}
 	}
 
