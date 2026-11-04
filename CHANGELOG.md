@@ -11,6 +11,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 ### Fixed
 
 - Clicking a new link mid-load stops the old page's data download instead of finishing it.
+- Links you hovered but didn't click stop preloading once you go to another page.
 
 ## [1.2.12] - 2026-10-29
 
