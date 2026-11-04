@@ -222,7 +222,10 @@
 			return;
 		}
 
-		let cancelled = false;
+		// Aborted when a newer run supersedes this one: checks read `signal.aborted`,
+		// and its data fetch (or the prefetch it took over) stops downloading.
+		const abort = new AbortController();
+		const { signal } = abort;
 
 		const isFirst = firstNav;
 		firstNav = false;
@@ -295,7 +298,7 @@
 			const s = sharedDepth(currentLayoutPaths, destLayoutPaths);
 			loadingImport()
 				.then((m) => {
-					if (cancelled || !navigating) return; // superseded, or already settled/abandoned
+					if (signal.aborted || !navigating) return; // superseded, or already settled/abandoned
 					loadingDepth = s;
 					LoadingComponent = m.default;
 					showLoading = true;
@@ -338,12 +341,15 @@
 		// to avoid a flash of stale/empty data before the fetch completes.
 		// `fresh` covers `invalidated` plus dirty keys/URLs: a prefetch sent before
 		// an invalidate() skipped `_fresh`, so it may hold the server's stale copy.
-		const cached = match.route.hasServerData && !fresh ? consumePrefetch(path, maskBits) : null;
+		const cached =
+			match.route.hasServerData && !fresh ? consumePrefetch(path, maskBits, signal) : null;
 		clearPrefetches(); // clear remaining entries on navigation — matches SvelteKit behavior
 		// A prerendered route's data is a fixed file, so there is nothing to omit.
 		const prerendered = match.route.prerender;
 		const fetchData = () =>
-			fetch(dataUrl(path, prerendered ? undefined : maskBits, fresh && !prerendered))
+			fetch(dataUrl(path, prerendered ? undefined : maskBits, fresh && !prerendered), {
+				signal,
+			})
 				.then(readDataResponse)
 				// Only a failed request reaches here now — offline, DNS, aborted.
 				// A response that arrived is read for what it says, not discarded.
@@ -386,11 +392,11 @@
 			dataFetch,
 		])
 			.then(async ([pageMod, layoutMods, result]: [any, any[], any]) => {
-				if (cancelled) return;
+				if (signal.aborted) return;
 				navigating = false;
 				navDone = true;
 				// Tear down the loading skeleton and record identity for the next nav.
-				// Superseded navs have cancelled === true and never reach here, so they
+				// A superseded nav (aborted signal) never reaches here, so it
 				// can't clobber a newer nav's loader.
 				// The skeleton and the error page take the page's slot in the leaf {#if}, so
 				// leaving either remounts the page. Read before both are cleared below.
@@ -451,7 +457,7 @@
 							picked.loader(),
 							...match.route.layouts.slice(0, K).map((l: any) => l()),
 						]);
-						if (cancelled) return;
+						if (signal.aborted) return;
 						// The layouts both routes share stay mounted (one render tree) and
 						// never write their title again. Same error component under all of
 						// them too: nothing remounts, so a <title> it wrote stays — keep it.
@@ -489,7 +495,7 @@
 						lastNavKey = navKey;
 						settle({ url, params: match.params }, !errorShown);
 					} catch {
-						if (!cancelled) hardLoad(path);
+						if (!signal.aborted) hardLoad(path);
 					}
 					return;
 				}
@@ -629,14 +635,12 @@
 				// chunk error must still reach hydrate.ts's unhandledrejection recovery.
 				// A run the user already left must not trigger hydrate.ts's reload of the
 				// page they're on now; navigating there again retries the chunk.
-				if (cancelled) return;
+				if (signal.aborted) return;
 				abandonRun();
 				throw err;
 			});
 
-		return () => {
-			cancelled = true;
-		};
+		return () => abort.abort();
 	});
 </script>
 

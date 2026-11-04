@@ -72,7 +72,9 @@ export async function readDataResponse(res: Response): Promise<any> {
 	if (isJsonResponse(res)) {
 		try {
 			return await res.json();
-		} catch {
+		} catch (err) {
+			// Aborted mid-body: a failed request, not a server error.
+			if ((err as Error)?.name === "AbortError") throw err;
 			// Claimed JSON, wasn't — a truncated or proxy-mangled body.
 			return { error: { status: errorStatus(res), message: errorMessage(res) } };
 		}
@@ -100,21 +102,37 @@ const MAX_PREFETCH_ENTRIES = 50;
 // whatever the response said (data, a redirect, an error), read like the
 // router's own fetch; `null` only when the request itself failed.
 // `clearPrefetches()` empties it on every navigation, so a prefetch that started
-// before it neither fills the cache nor serves a later click.
-const pending = new Map<string, { run: Promise<any | null>; mask: string | null }>();
+// before it neither fills the cache nor serves a later click; it is aborted too.
+const pending = new Map<
+	string,
+	{ run: Promise<any | null>; mask: string | null; ctrl: AbortController }
+>();
 
 /**
  * Prefetched data for a path, or the in-flight prefetch's promise (resolves to
  * the data, or `null` when the prefetch can't be used — fetch it yourself).
  * The entry is consumed: a second call gets `null`. `mask` is the navigation's
  * own `_invalidated` bits: a prefetch built against the loader cache as it was
- * at hover time may have left out a layer this navigation needs.
+ * at hover time may have left out a layer this navigation needs. An in-flight
+ * prefetch the navigation takes over is aborted with its `signal`.
  */
-export function consumePrefetch(path: string, mask: string): any | Promise<any | null> | null {
+export function consumePrefetch(
+	path: string,
+	mask: string,
+	signal: AbortSignal,
+): any | Promise<any | null> | null {
 	const inflight = pending.get(path);
 	if (inflight) {
 		pending.delete(path);
-		return inflight.mask === null || inflight.mask === mask ? inflight.run : null;
+		if (inflight.mask !== null && inflight.mask !== mask) {
+			inflight.ctrl.abort();
+			return null;
+		}
+		const stop = () => inflight.ctrl.abort();
+		signal.addEventListener("abort", stop, { once: true });
+		// Settled: nothing left to abort, so don't keep its data alive until the next nav.
+		inflight.run.finally(() => signal.removeEventListener("abort", stop));
+		return inflight.run;
 	}
 	const entry = prefetchCache.get(path);
 	if (entry === undefined) return null;
@@ -124,9 +142,10 @@ export function consumePrefetch(path: string, mask: string): any | Promise<any |
 	return entry.data;
 }
 
-/** Drops every prefetch, finished or in flight — call on navigation. */
+/** Drops every prefetch, finished or in flight (aborted) — call on navigation. */
 export function clearPrefetches(): void {
 	prefetchCache.clear();
+	for (const p of pending.values()) p.ctrl.abort();
 	pending.clear();
 }
 
@@ -165,9 +184,10 @@ export async function prefetchPath(path: string): Promise<void> {
 	// layers the client already holds. Falls back to sending everything when
 	// the route can't be matched (e.g. external/unknown URL).
 	const mask = buildMaskBits(path);
+	const ctrl = new AbortController();
 	const run = (async (): Promise<any | null> => {
 		try {
-			const res = await fetch(dataUrl(path, mask ?? undefined));
+			const res = await fetch(dataUrl(path, mask ?? undefined), { signal: ctrl.signal });
 			storable = res.ok && !res.redirected && isJsonResponse(res);
 			return await readDataResponse(res);
 		} catch {
@@ -175,7 +195,7 @@ export async function prefetchPath(path: string): Promise<void> {
 			return null;
 		}
 	})();
-	pending.set(path, { run, mask });
+	pending.set(path, { run, mask, ctrl });
 	const data = await run;
 	// Consumed by a click, or dropped by a navigation, while in flight.
 	if (pending.get(path)?.run !== run) return;

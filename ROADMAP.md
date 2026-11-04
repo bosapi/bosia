@@ -1,7 +1,7 @@
 # Bosia — Roadmap
 
 > Track what's done, what's next, and where we're headed.
-> Current version: **1.2.12**
+> Current version: **1.2.13**
 
 ---
 
@@ -138,7 +138,8 @@
 - [ ] ⚪ A loader error reaches the renderer as an `Object.create(err)` stand-in carrying its headers: a user error subclass with `#private` getters throws, and JSON drops status/message.
 - [ ] ⚪ Waiters get the leader's bytes via side-channel WeakMaps in compressBytes. Root fix: the leader writes a short-lived non-200 cache entry, served by `serveCached`; drops `SharedMiss`.
 - [ ] 🟡 Viewport prefetch has no concurrency cap / idle scheduling / `saveData` check; nav clears results, and unobserved links never prefetch again.
-- [ ] 🟡 Superseded navigations keep their data fetch running (no `AbortController`).
+- [x] 🟡 Superseded navigations keep their data fetch running. Fixed 1.2.13: the nav run aborts its data fetch (or the prefetch it took over); a nav aborts unused in-flight prefetches.
+- [ ] ⚪ Clients now cancel data requests on most navs. On Workers, check whether a client disconnect stops a miss leader before it frees the gate (waiters would wait `CACHE_WAIT_TIMEOUT`).
 - [x] 🟡 Template `hooks.server.ts` (demo/shop/store) `console.log`ged every request: on a piped stdout (`docker logs`, systemd) +14µs CPU per request (25 → 39µs; to a file ~0). Removed from templates, demo apps and docs examples. New opt-in `bosia/plugins/access-log`: batched writes (100ms / 64KB, flush on exit) ≈ +2µs, `filter`/`format`/`write`/`flushMs`; Workers writes each line via console.log. Logs from a new `BosiaApp.onResponse` hook (final response, once per request, observe-only, throws swallowed, also when an error hook throws), so plugin order can't skip, duplicate or mis-status a line. One `console.log` per batch: `process.stdout.write` lost its queue at exit and `fs.writeSync(1)` did partial writes on Bun's non-blocking stdout (~870 of 3000 lines lost on a slow pipe, both); console.log lost none. Pipe CPU: none 21µs, console.log per request 32µs, plugin 24µs.
 - [ ] ⚪ access-log on Workers: no `ctx.waitUntil` plumbing, so an async `write` can be cut off and batching is off (one console.log per request); `performance.now()` is frozen during CPU there, so `ms` reads 0.
 - [x] 🟠 Query strings fragment the cache. Every query value was its own entry, including ones that never change the page (`utm_*`, `fbclid`, `gclid` from ads and social links). Measured: `/blog` cached ~19k rps vs `/blog?q=<random>` ~1.6k rps (~12×). New `CACHE_IGNORE_PARAMS` (default: `utm_*` and common click ids; `ref` left out, it's often a referral code): SSR and data requests read the stripped URL's entry first, then their own full-URL entry as before; they never write the stripped one (a component may render `page.url`). An entry is `queryAware` when a loader or `metadata()` read an ignored param or the whole query (`search`, `href`, iterating `searchParams`) and isn't served to such requests. API keys and dedup keep the full URL.
