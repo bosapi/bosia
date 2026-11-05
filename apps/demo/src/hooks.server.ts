@@ -18,5 +18,23 @@ const guardHandle: Handle = async ({ event, resolve }) => {
 	return resolve(event);
 };
 
+// /redirect-test: data requests answered with a redirect the client router must
+// survive. Page loads pass through, so each page still renders on a full load.
+const redirectTestHandle: Handle = async ({ event, resolve }) => {
+	const path = event.url.pathname;
+	if (!event.isDataRequest || !path.startsWith("/redirect-test/")) return resolve(event);
+	const to = (location: string, cookie?: string) =>
+		new Response(null, {
+			status: 302,
+			headers: cookie ? { Location: location, "Set-Cookie": cookie } : { Location: location },
+		});
+	// A token rotation: the first request sets the cookie, the retry carries it.
+	if (path === "/redirect-test/rotate" && !event.cookies.get("rotated"))
+		return to(path, "rotated=1; Path=/; Max-Age=60");
+	if (path === "/redirect-test/loop") return to(path);
+	if (path === "/redirect-test/bad") return to("javascript:void(0)");
+	return resolve(event);
+};
+
 // The access log comes from the accessLog() plugin in bosia.config.ts.
-export const handle = sequence(authHandle, guardHandle);
+export const handle = sequence(authHandle, guardHandle, redirectTestHandle);

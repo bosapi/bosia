@@ -304,6 +304,54 @@ describe.each(["prod", "dev"] as const)("%s", (mode) => {
 		expect(errors).toEqual([]);
 	});
 
+	/** Poll the captured console errors until one contains `text`. */
+	async function waitForError(text: string, ms = 10_000) {
+		const deadline = Date.now() + ms;
+		while (!errors.some((e) => e.includes(text))) {
+			if (Date.now() > deadline) throw new Error(`no console error with: ${text}`);
+			await Bun.sleep(50);
+		}
+	}
+
+	test("a self-redirect that rotates a cookie renders after one retry, client-side", async () => {
+		await open("/redirect-test");
+		await view.evaluate(`document.cookie = "rotated=; Path=/; Max-Age=0"`);
+		await markSpa();
+		await view.click('a[href="/redirect-test/rotate"]');
+		await waitFor(`${pathIs("/redirect-test/rotate")} && ${hasText("Rotated")}`);
+		await stillSpa();
+		expect(errors).toEqual([]);
+	});
+
+	test("a nav that keeps redirecting to itself loads the page fully", async () => {
+		await open("/redirect-test");
+		await markSpa();
+		await view.click('a[href="/redirect-test/loop"]');
+		await waitForError("keeps redirecting to itself");
+		await waitFor(
+			`${pathIs("/redirect-test/loop")} && window.__spa === undefined && ` +
+				`'hydrated' in document.documentElement.dataset && ${hasText("Refresh data")}`,
+		);
+	});
+
+	test("an invalidate() that keeps redirecting to itself keeps the page", async () => {
+		await open("/redirect-test/loop");
+		await markSpa();
+		await view.click("button");
+		await waitForError("keeps redirecting to itself");
+		expect(await view.evaluate(pathIs("/redirect-test/loop"))).toBe(true);
+		expect(await view.evaluate(hasText("Refresh data"))).toBe(true);
+		await stillSpa();
+	});
+
+	test("a hook redirect to a javascript: URL shows the error page", async () => {
+		await open("/redirect-test");
+		await markSpa();
+		await view.click('a[href="/redirect-test/bad"]');
+		await waitFor(`${pathIs("/redirect-test/bad")} && ${hasText("500")}`);
+		await stillSpa();
+	});
+
 	test("catch-all route shows its segments", async () => {
 		await open("/all/a/b");
 		await waitFor(`${hasText("[0] a")} && ${hasText("[1] b")}`);
