@@ -86,7 +86,10 @@
 - [ ] ⚪ Trailing-slash 308 (server.ts) and SSR route (renderer.ts) use idempotent `withBase`: under `/sso`, app route `/sso/x/` 308s to `/sso/x` (app `/x`). Also `redirect(303, "/sso/x")` (errors.ts). Needs a `base + path` helper.
 - [ ] ⚪ Prefetch is keyed `pathname + search`, consumed by `currentRoute` (hash, canonical slash): `/docs#intro` or `/about/` links fetch twice.
 - [ ] ⚪ `goto("")` on `/a#x` drops the hash: a new history entry and a scroll to top.
-- [ ] 🟡 A loader redirect `navigate()` refuses (hook `Response` with a bad/`javascript:` Location) throws in App.svelte's redirect branch: `.catch` releases waiters, but logs an uncaught error and the address bar keeps the new URL over the old page.
+- [x] 🟡 A hook's raw redirect `Location` the router refuses (`javascript:`, unparseable) threw in App.svelte. Fixed 1.2.13: server checks it on data requests, client guards too; a 500 shows. A redirect to the same URL hard-loads.
+- [ ] ⚪ A hook redirect with `Location: ""` skips the data-request conversion: `fetch` loops on it, then the nav fails as a network error.
+- [ ] ⚪ Page requests still send a hook's refused raw `Location` (`javascript:`, unparseable) to the browser, which shows its own error. Check every hook 3xx, render a 500 page.
+- [ ] 🟡 Multi-hop redirect loops (`/a → /b → /a`) loop forever on client navs (each hop "started"); a full load stops at "too many redirects". Count hops per nav, error past ~20.
 - [ ] ⚪ `redirect(" /x")` validates trimmed but rebases/sends untrimmed: under `BASE_PATH` it skips the prefix. Send the trimmed value.
 - [ ] ⚪ `redirect()` gives `//evil` "protocol-relative" but `/\evil` "external URL"; the raw `//` check could go. `DANGEROUS_PROTOCOL` sits in basePath.ts; `toRouterPath` parses `pageHref` twice.
 - [ ] ⚪ A relative `use:enhance` redirect (`"profile"`) resolves against the current page; HTTP resolves it against the form's action URL (`/account/settings` → `/account/profile`).

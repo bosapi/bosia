@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [0.8.36] - 2026-11-05
+
+### Changed
+
+- Security guide and hooks skill: a hook redirect to a bad URL now fails as a 500 on client navs.
+
 ## [0.8.35] - 2026-10-29
 
 ### Changed

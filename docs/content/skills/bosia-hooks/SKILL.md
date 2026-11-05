@@ -61,7 +61,7 @@ const guard: Handle = async ({ event, resolve }) => {
 
 This hook IS the auth gate: signed-in pages live under `(private)`, and one `route.id` check covers page loads, client navs, form POSTs and API routes before `metadata()`/loaders run. Match on `route.id`, never `url.pathname` (groups aren't in the URL). NEVER gate in `+layout.server.ts` — `metadata()` and page code can start before it.
 
-Prefer `throw redirect(303, …)` over `return Response.redirect(…)`: it is converted correctly for both request kinds and rebases `BASE_PATH` for you. A returned `Response.redirect` works too, but its `Location` ships verbatim — under a base path you write the prefix yourself. Pass on the `event.request` you were given; a fabricated `Request` detaches the event from its per-request state.
+Prefer `throw redirect(303, …)` over `return Response.redirect(…)`: it is converted correctly for both request kinds and rebases `BASE_PATH` for you. A returned `Response.redirect` works too, but its `Location` ships verbatim — under a base path you write the prefix yourself, and only client navs check it: a `javascript:` or unparseable `Location` makes them a 500; a page load sends it as is. Pass on the `event.request` you were given; a fabricated `Request` detaches the event from its per-request state.
 
 ## `sequence()` — compose hooks
 

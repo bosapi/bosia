@@ -273,6 +273,8 @@ The location is read the way a browser reads it, so tricky spellings can't slip 
 
 `goto()` follows the same scheme rule on the client: a `javascript:`, `data:` or `vbscript:` URL makes its Promise reject. Unlike `redirect()`, `goto()` still navigates to other sites, so check a user-supplied `?next=` stays on your origin before passing it.
 
+A hook that returns its own redirect `Response` skips `redirect()`'s check. On a client navigation, such a `Location` (a dangerous scheme, or not a valid URL) is answered as a 500: the nearest `+error.svelte` shows, or, with none, a full page load hands the redirect to the browser, which refuses it.
+
 No page is served at a path starting with `//`: a request for `//evil.com/x` gets a 308 to `/evil.com/x`. Otherwise a redirect that echoes the path (like the trailing-slash one) would send the browser to evil.com.
 
 ## Production Error Handling

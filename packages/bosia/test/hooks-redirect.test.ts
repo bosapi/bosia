@@ -91,6 +91,15 @@ beforeAll(async () => {
 			`\t\t\theaders: { Location: "/login", "Set-Cookie": "sid=; Path=/; Max-Age=0" },\n` +
 			`\t\t});\n` +
 			`\t}\n\n` +
+			`\tif (mode === "raw-redirect-js" || mode === "raw-redirect-bad") {\n` +
+			`\t\tconst to = mode === "raw-redirect-js" ? "javascript:alert(1)" : "https://exa mple.com";\n` +
+			`\t\tconst headers = {\n` +
+			`\t\t\tLocation: to,\n` +
+			`\t\t\t"Set-Cookie": "sid=; Path=/; Max-Age=0",\n` +
+			`\t\t\t"Cache-Control": "public, max-age=600",\n` +
+			`\t\t};\n` +
+			`\t\treturn new Response(null, { status: 302, headers });\n` +
+			`\t}\n\n` +
 			`\tif (event.url.pathname.startsWith("/admin") && !event.locals.user) {\n` +
 			`\t\treturn Response.redirect("/login", 303);\n` +
 			`\t}\n` +
@@ -249,6 +258,20 @@ describe("a hook can redirect a data request", () => {
 		expect(await res.json()).toMatchObject({ redirect: "/login" });
 		expect(res.headers.get("set-cookie")).toContain("sid=");
 	});
+
+	// The router would throw on these; it gets a failed load (500) instead.
+	for (const mode of ["raw-redirect-js", "raw-redirect-bad"]) {
+		test(`a raw Location the router refuses becomes a 500 (${mode})`, async () => {
+			const res = await fetch(dataUrl("/admin"), { headers: { "x-guard": mode } });
+			expect(res.status).toBe(500);
+			expect(await res.json()).toEqual({
+				error: { status: 500, message: "Internal Server Error" },
+			});
+			// A logout that redirects badly still signs the user out; no cache keeps the 500.
+			expect(res.headers.get("set-cookie")).toContain("sid=");
+			expect(res.headers.get("cache-control") ?? "").not.toContain("max-age=600");
+		});
+	}
 });
 
 describe("a hook can refuse with an error", () => {

@@ -36,7 +36,7 @@ import {
 } from "./html.ts";
 import { dev500WithPlugins } from "./dev-500.ts";
 import { OUT_DIR } from "./paths.ts";
-import { stripBase, withBase } from "./basePath.ts";
+import { stripBase, toRouterPath, withBase } from "./basePath.ts";
 import { currentBase } from "./appBase.ts";
 import {
 	buildPrerenderManifest,
@@ -260,6 +260,16 @@ function parseDataRequest(url: URL): DataRequest | "invalid" | null {
  * `test/hooks-redirect.test.ts`.
  */
 const dataRequests = new WeakMap<Request, DataRequest>();
+
+/** A redirect target the client router will follow: the router's own rule. */
+function isNavigableLocation(location: string, base: string): boolean {
+	try {
+		toRouterPath(location, base);
+		return true;
+	} catch {
+		return false;
+	}
+}
 
 type RouteMatches = {
 	path: string;
@@ -1426,14 +1436,31 @@ async function handleRequest(request: Request, url: URL): Promise<Response> {
 		if (dataReq && response.status >= 300 && response.status < 400) {
 			const location = response.headers.get("location");
 			if (location) {
-				const carried = new Headers(response.headers);
+				let carried = new Headers(response.headers);
 				carried.delete("location");
 				carried.delete("content-type");
 				carried.delete("content-length");
 				carried.delete("content-encoding");
 				carried.set("content-type", "application/json");
-				response = new Response(JSON.stringify({ redirect: location, status: response.status }), {
-					status: 200,
+				// The router refuses what `redirect()` would have thrown on: a dangerous
+				// scheme or an unparseable URL. Answer as a failed load instead, keeping
+				// only Set-Cookie (a logout's): a Cache-Control must not let a cache keep the 500.
+				const refused = !isNavigableLocation(location, request.url);
+				if (refused) {
+					const err = new Error(
+						`Hook redirect refused: invalid or dangerous Location "${location}".`,
+					);
+					console.error(err.message);
+					if (isDev) reportDevErrorFromCatch(err);
+					const cookies = response.headers.getSetCookie();
+					carried = new Headers({ "content-type": "application/json" });
+					for (const c of cookies) carried.append("set-cookie", c);
+				}
+				const body = refused
+					? { error: { status: 500, message: "Internal Server Error" } }
+					: { redirect: location, status: response.status };
+				response = new Response(JSON.stringify(body), {
+					status: refused ? 500 : 200,
 					headers: carried,
 				});
 			}

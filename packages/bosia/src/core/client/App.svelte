@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { tick } from "svelte";
 	import { router, scrollToHash } from "./router.svelte.ts";
+	import { toRouterPath } from "../basePath.ts";
 	import { findMatch } from "../matcher.ts";
 	import { clientRoutes, defaultTitle } from "bosia:routes";
 	import { consumePrefetch, clearPrefetches, dataUrl, readDataResponse } from "./prefetch.ts";
@@ -408,6 +409,17 @@
 				navDoneTimer = setTimeout(() => {
 					navDone = false;
 				}, 400);
+				// A Location the router refuses is a failed load: error branch. The server
+				// checks it too, but against its own URL: behind a TLS proxy `http:` parses
+				// against the server's http:// base and throws against the page's https://.
+				if (result?.redirect) {
+					try {
+						toRouterPath(result.redirect, window.location.href);
+					} catch (err) {
+						console.error(err);
+						result = null;
+					}
+				}
 				if (result?.redirect) {
 					// A redirect that doesn't start a nav (cancelled, same URL, left the app)
 					// gets no run to settle it — release the waiting goto()/use:enhance here.
@@ -426,6 +438,11 @@
 						// The target may be the page already shown (/admin → /): forget the
 						// settled key so it runs as a real nav, not the hash-only shortcut.
 						lastNavKey = "";
+					} else if (r === "same") {
+						// Back to the URL being loaded: a cookie set on the way (token rotation)
+						// changes the answer, or it's a loop. A full load settles both: the
+						// page renders, or the browser stops at "too many redirects".
+						hardLoad(path);
 					} else abandonRun();
 					return;
 				}
