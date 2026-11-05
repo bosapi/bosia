@@ -166,6 +166,20 @@
 		window.location.replace(path.split("#")[0]);
 	}
 
+	// True when `path` was hard-loaded for a self-redirect in the last 10s; else
+	// records this one. Same guard as hydrate.ts's stale-chunk reload.
+	function selfReloadedLately(path: string): boolean {
+		const KEY = "bosia:self-redirect";
+		try {
+			const [at, last] = JSON.parse(sessionStorage.getItem(KEY) ?? "[0]");
+			if (last === path && Date.now() - at < 10_000) return true;
+			sessionStorage.setItem(KEY, JSON.stringify([Date.now(), path]));
+		} catch {
+			// Storage unavailable (private mode): no guard, reload as before.
+		}
+		return false;
+	}
+
 	// Returns the pending scroll: goto()/use:enhance waiters resume after it, so a
 	// scrollTo() right after `await goto()` isn't overwritten.
 	function settleScroll(replaced = false): Promise<void> | undefined {
@@ -438,12 +452,17 @@
 						// The target may be the page already shown (/admin → /): forget the
 						// settled key so it runs as a real nav, not the hash-only shortcut.
 						lastNavKey = "";
-					} else if (r === "same") {
+					} else if (r === "same" && !selfReloadedLately(path)) {
 						// Back to the URL being loaded: a cookie set on the way (token rotation)
 						// changes the answer, or it's a loop. A full load settles both: the
 						// page renders, or the browser stops at "too many redirects".
 						hardLoad(path);
-					} else abandonRun();
+					} else {
+						// A second self-redirect within 10s: only data requests loop (the page
+						// load rendered), so another reload would loop forever. Stay put.
+						if (r === "same") console.error(`[bosia] ${path} keeps redirecting to itself.`);
+						abandonRun();
+					}
 					return;
 				}
 				if (result?.error || (result === null && match.route.hasServerData)) {

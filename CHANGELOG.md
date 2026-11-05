@@ -14,6 +14,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - Links you hovered but didn't click stop preloading once you go to another page.
 - A hook redirect to a bad URL shows an error instead of leaving the old page stuck.
 - A page that redirects to itself now reloads fully instead of staying stuck on the old page.
+- A page that keeps redirecting to itself no longer reloads over and over.
+- In dev, a hook redirect to a bad URL shows the reason on the error page.
 
 ## [1.2.12] - 2026-10-29
 

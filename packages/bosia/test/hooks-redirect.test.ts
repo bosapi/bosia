@@ -97,6 +97,7 @@ beforeAll(async () => {
 			`\t\t\tLocation: to,\n` +
 			`\t\t\t"Set-Cookie": "sid=; Path=/; Max-Age=0",\n` +
 			`\t\t\t"Cache-Control": "public, max-age=600",\n` +
+			`\t\t\t"Clear-Site-Data": '"cookies"',\n` +
 			`\t\t};\n` +
 			`\t\treturn new Response(null, { status: 302, headers });\n` +
 			`\t}\n\n` +
@@ -269,6 +270,7 @@ describe("a hook can redirect a data request", () => {
 			});
 			// A logout that redirects badly still signs the user out; no cache keeps the 500.
 			expect(res.headers.get("set-cookie")).toContain("sid=");
+			expect(res.headers.get("clear-site-data")).toBe('"cookies"');
 			expect(res.headers.get("cache-control") ?? "").not.toContain("max-age=600");
 		});
 	}

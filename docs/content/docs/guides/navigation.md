@@ -158,6 +158,7 @@ interface Navigation {
 - `willUnload` — `true` when the browser is about to tear down the page (closed tab, external link). For these events `cancel()` is a no-op; use `addEventListener("beforeunload", ...)` directly to prompt the user.
 - `cancel()` on a `popstate` (back/forward) navigation is also a no-op — the browser has already moved its history pointer by the time the listener runs.
 - A loader redirect is its own navigation of type `goto` (or `link`/`form`, as the nav it follows), even after Back — so `cancel()` works on it.
+- A loader or hook redirect back to the URL being loaded does a full page load instead (a cookie set on the way may change the answer). A second one within 10s is logged and the page stays as it is.
 
 ## Loading indicators
 
