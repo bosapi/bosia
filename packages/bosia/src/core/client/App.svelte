@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { tick } from "svelte";
 	import { router, scrollToHash } from "./router.svelte.ts";
+	import { toRouterPath } from "../basePath.ts";
 	import { findMatch } from "../matcher.ts";
 	import { clientRoutes, defaultTitle } from "bosia:routes";
 	import { consumePrefetch, clearPrefetches, dataUrl, readDataResponse } from "./prefetch.ts";
@@ -363,9 +364,7 @@
 		// Still to itself: LOOP. A refused Location is left for the settle step.
 		const isSelf = (data: any) => {
 			try {
-				return (
-					!!data?.redirect && router.resolve(data.redirect).split("#")[0] === path.split("#")[0]
-				);
+				return !!data?.redirect && router.sameRoute(data.redirect, path);
 			} catch {
 				return false;
 			}
@@ -440,7 +439,7 @@
 				}
 				if (result?.redirect) {
 					try {
-						router.resolve(result.redirect);
+						toRouterPath(result.redirect, window.location.href);
 					} catch (err) {
 						// A Location the router refuses is a failed load: error branch. The
 						// server checks it too, but without TRUST_PROXY against its own http://

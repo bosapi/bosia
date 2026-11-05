@@ -20,9 +20,11 @@ export type NavResult = "started" | "same" | "cancelled" | "left";
 
 /** `path` with the trailing slash its route wants (matches the server's 308);
  *  a path no route matches is left as is. */
-function canonicalRoute(path: string): string {
-	const pathname = path.split("?")[0].split("#")[0];
-	const match = findMatch(clientRoutes, pathname);
+function canonicalRoute(
+	path: string,
+	pathname = path.split("?")[0].split("#")[0],
+	match = findMatch(clientRoutes, pathname),
+): string {
 	const canonical =
 		match && canonicalPathname(pathname, (match.route as any).trailingSlash ?? "never");
 	return canonical ? canonical + path.slice(pathname.length) : path;
@@ -133,10 +135,12 @@ export const router = new (class Router {
 	/** True while App's nav effect is loading a run; `goto()` to the current URL waits on it. */
 	loading = false;
 
-	/** `to` as navigate() would push it: resolved, trailing slash canonicalized.
-	 *  Throws where navigate() would (a dangerous or unparseable URL). */
-	resolve(to: string): string {
-		return canonicalRoute(toRouterPath(to, window.location.href));
+	/** True when navigate(to) on route `on` would find nothing to do ("same"), the
+	 *  #hash aside. Throws where navigate() would (a dangerous or unparseable URL). */
+	sameRoute(to: string, on: string): boolean {
+		const path = toRouterPath(to, window.location.href).split("#")[0];
+		on = on.split("#")[0];
+		return path === on || canonicalRoute(path) === on;
 	}
 
 	navigate(path: string, opts: { replace?: boolean; source?: NavType } = {}): NavResult {
@@ -165,7 +169,7 @@ export const router = new (class Router {
 			else window.location.href = path;
 			return "left";
 		}
-		const finalPath = canonicalRoute(path);
+		const finalPath = canonicalRoute(path, pathname, match);
 		// `/about/` on `/about`: nothing to do, and no duplicate history entry.
 		if (this.currentRoute === finalPath) return "same";
 
