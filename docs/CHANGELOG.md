@@ -11,7 +11,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 ### Changed
 
 - Security guide and hooks skill: a hook redirect to a bad URL now fails as a 500 on client navs.
-- Navigation guide and hooks skill: a redirect back to the same page now reloads it fully.
+- Navigation guide and hooks skill: a redirect back to the same page is retried once, then fully loaded.
 
 ## [0.8.35] - 2026-10-29
 

@@ -18,6 +18,16 @@ export type NavType = "link" | "goto" | "popstate" | "form" | "enter";
  *  was cancelled by `beforeNavigate`, or handed off to a full page load. */
 export type NavResult = "started" | "same" | "cancelled" | "left";
 
+/** `path` with the trailing slash its route wants (matches the server's 308);
+ *  a path no route matches is left as is. */
+function canonicalRoute(path: string): string {
+	const pathname = path.split("?")[0].split("#")[0];
+	const match = findMatch(clientRoutes, pathname);
+	const canonical =
+		match && canonicalPathname(pathname, (match.route as any).trailingSlash ?? "never");
+	return canonical ? canonical + path.slice(pathname.length) : path;
+}
+
 function buildTarget(path: string): { url: URL; params: Record<string, string> } | null {
 	if (typeof window === "undefined") return null;
 	// From the URL, not a string split: the route may be a full URL (`http://host//x`).
@@ -123,12 +133,17 @@ export const router = new (class Router {
 	/** True while App's nav effect is loading a run; `goto()` to the current URL waits on it. */
 	loading = false;
 
+	/** `to` as navigate() would push it: resolved, trailing slash canonicalized.
+	 *  Throws where navigate() would (a dangerous or unparseable URL). */
+	resolve(to: string): string {
+		return canonicalRoute(toRouterPath(to, window.location.href));
+	}
+
 	navigate(path: string, opts: { replace?: boolean; source?: NavType } = {}): NavResult {
 		// goto, use:enhance and loader redirects may hand over `?page=2` or a full URL.
 		path = toRouterPath(path, window.location.href);
 		if (this.currentRoute === path) return "same";
 		// Unknown route — let the server handle it (renders +error.svelte with 404)
-		const queryHash = path.slice(path.split("?")[0].split("#")[0].length);
 		const pathname = path.split("?")[0].split("#")[0];
 		const match = findMatch(clientRoutes, pathname);
 		if (!match) {
@@ -150,9 +165,7 @@ export const router = new (class Router {
 			else window.location.href = path;
 			return "left";
 		}
-		// Canonicalize trailing slash before navigating (matches server 308 behavior)
-		const canonical = canonicalPathname(pathname, (match.route as any).trailingSlash ?? "never");
-		const finalPath = canonical !== null ? canonical + queryHash : path;
+		const finalPath = canonicalRoute(path);
 		// `/about/` on `/about`: nothing to do, and no duplicate history entry.
 		if (this.currentRoute === finalPath) return "same";
 

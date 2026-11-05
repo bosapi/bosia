@@ -158,7 +158,7 @@ interface Navigation {
 - `willUnload` — `true` saat browser akan membongkar halaman (tab ditutup, tautan eksternal). Untuk peristiwa ini `cancel()` tidak berefek; gunakan `addEventListener("beforeunload", ...)` langsung untuk meminta konfirmasi pengguna.
 - `cancel()` pada navigasi `popstate` (back/forward) juga tidak berefek — browser sudah memindahkan pointer history-nya saat listener berjalan.
 - Redirect dari loader adalah navigasi tersendiri bertipe `goto` (atau `link`/`form`, mengikuti navigasi sebelumnya), juga setelah Back — jadi `cancel()` berlaku.
-- Redirect loader atau hook kembali ke URL yang sedang dimuat memicu muat ulang halaman penuh (cookie yang diset di jalan bisa mengubah hasilnya). Yang kedua dalam 10 detik dicatat di console dan halaman dibiarkan apa adanya.
+- Redirect loader atau hook kembali ke URL yang sedang dimuat diambil sekali lagi (cookie yang diset di jalan bisa mengubah hasilnya). Jika masih redirect ke dirinya sendiri, dicatat sebagai loop: navigasi memuat ulang halaman penuh, `invalidate()` mempertahankan halaman saat ini.
 
 ## Indikator Loading
 

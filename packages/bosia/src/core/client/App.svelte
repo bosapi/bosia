@@ -1,7 +1,6 @@
 <script lang="ts">
 	import { tick } from "svelte";
 	import { router, scrollToHash } from "./router.svelte.ts";
-	import { toRouterPath } from "../basePath.ts";
 	import { findMatch } from "../matcher.ts";
 	import { clientRoutes, defaultTitle } from "bosia:routes";
 	import { consumePrefetch, clearPrefetches, dataUrl, readDataResponse } from "./prefetch.ts";
@@ -158,26 +157,15 @@
 		drainNavResolvers(scrolled);
 	}
 
+	// What a run's data resolves to when the URL keeps redirecting to itself.
+	const LOOP = Symbol("redirect loop");
+
 	// Full GET load of `path`, which the address bar already shows. reload() could
 	// re-POST an entry a native form submit made; href= the same URL with a #hash
 	// would only scroll — so drop the hash.
 	function hardLoad(path: string) {
 		// replace: the entry being reloaded is this one, so no extra history entry.
 		window.location.replace(path.split("#")[0]);
-	}
-
-	// True when `path` was hard-loaded for a self-redirect in the last 10s; else
-	// records this one. Same guard as hydrate.ts's stale-chunk reload.
-	function selfReloadedLately(path: string): boolean {
-		const KEY = "bosia:self-redirect";
-		try {
-			const [at, last] = JSON.parse(sessionStorage.getItem(KEY) ?? "[0]");
-			if (last === path && Date.now() - at < 10_000) return true;
-			sessionStorage.setItem(KEY, JSON.stringify([Date.now(), path]));
-		} catch {
-			// Storage unavailable (private mode): no guard, reload as before.
-		}
-		return false;
 	}
 
 	// Returns the pending scroll: goto()/use:enhance waiters resume after it, so a
@@ -361,23 +349,43 @@
 		clearPrefetches(); // clear remaining entries on navigation — matches SvelteKit behavior
 		// A prerendered route's data is a fixed file, so there is nothing to omit.
 		const prerendered = match.route.prerender;
-		const fetchData = () =>
-			fetch(dataUrl(path, prerendered ? undefined : maskBits, fresh && !prerendered), {
+		const fetchData = (again = false) =>
+			fetch(dataUrl(path, prerendered ? undefined : maskBits, (fresh || again) && !prerendered), {
 				signal,
+				cache: again ? "no-store" : "default",
 			})
 				.then(readDataResponse)
 				// Only a failed request reaches here now — offline, DNS, aborted.
 				// A response that arrived is read for what it says, not discarded.
 				.catch(() => null);
-		const dataFetch = cached
-			? // A prefetch still in flight: wait for it; fetch again if it failed or
-				// errored (a hover-time 500 shouldn't stand in for the click's answer).
-				cached instanceof Promise
-				? cached.then((data) => (data && !data.error ? data : fetchData()))
-				: Promise.resolve(cached)
-			: match.route.hasServerData
-				? fetchData()
-				: Promise.resolve(null);
+		// Redirected back to the URL being loaded (#hash aside): a cookie set on the
+		// way (token rotation) may change the answer, so ask once more, past any cache.
+		// Still to itself: LOOP. A refused Location is left for the settle step.
+		const isSelf = (data: any) => {
+			try {
+				return (
+					!!data?.redirect && router.resolve(data.redirect).split("#")[0] === path.split("#")[0]
+				);
+			} catch {
+				return false;
+			}
+		};
+		const retrySelf = async (data: any) => {
+			if (!isSelf(data)) return data;
+			const again = await fetchData(true);
+			return isSelf(again) ? LOOP : again;
+		};
+		const dataFetch = (
+			cached
+				? // A prefetch still in flight: wait for it; fetch again if it failed or
+					// errored (a hover-time 500 shouldn't stand in for the click's answer).
+					cached instanceof Promise
+					? cached.then((data) => (data && !data.error ? data : fetchData()))
+					: Promise.resolve(cached)
+				: match.route.hasServerData
+					? fetchData()
+					: Promise.resolve(null)
+		).then(retrySelf);
 
 		// Scrolls first: waiting goto()/use:enhance calls resume after the scroll.
 		const settle = (
@@ -423,46 +431,41 @@
 				navDoneTimer = setTimeout(() => {
 					navDone = false;
 				}, 400);
-				// A Location the router refuses is a failed load: error branch. The server
-				// checks it too, but against its own URL: behind a TLS proxy `http:` parses
-				// against the server's http:// base and throws against the page's https://.
+				if (result === LOOP) {
+					// Data requests loop, but a page load may not (a cookie scoped to the
+					// page's path never reaches /__bosia/data). A nav loads it fully, once
+					// per click; a rerun keeps the page it shows.
+					console.error(`[bosia] ${path} keeps redirecting to itself.`);
+					return navPending ? hardLoad(path) : abandonRun();
+				}
 				if (result?.redirect) {
 					try {
-						toRouterPath(result.redirect, window.location.href);
+						router.resolve(result.redirect);
 					} catch (err) {
+						// A Location the router refuses is a failed load: error branch. The
+						// server checks it too, but without TRUST_PROXY against its own http://
+						// URL, where `http:` parses and the page's https:// throws.
 						console.error(err);
 						result = null;
 					}
 				}
 				if (result?.redirect) {
-					// A redirect that doesn't start a nav (cancelled, same URL, left the app)
-					// gets no run to settle it — release the waiting goto()/use:enhance here.
-					// owedRefresh stays set: the destination owes this run's invalidation.
 					// Replace: Back must skip the redirecting URL, not bounce off it again.
 					// navigate() resets suppressScroll; a noScroll goto keeps it through its redirect.
 					// The hop is a cancellable push nav: Back/hydration hand it on as "goto".
+					// owedRefresh stays set: the destination owes this run's invalidation.
 					const keepNoScroll = router.suppressScroll;
 					const from = router.lastNavType;
 					const r = router.navigate(result.redirect, {
 						replace: true,
 						source: from === "popstate" || from === "enter" ? "goto" : from,
 					});
-					if (r === "started") {
-						router.suppressScroll = keepNoScroll;
-						// The target may be the page already shown (/admin → /): forget the
-						// settled key so it runs as a real nav, not the hash-only shortcut.
-						lastNavKey = "";
-					} else if (r === "same" && !selfReloadedLately(path)) {
-						// Back to the URL being loaded: a cookie set on the way (token rotation)
-						// changes the answer, or it's a loop. A full load settles both: the
-						// page renders, or the browser stops at "too many redirects".
-						hardLoad(path);
-					} else {
-						// A second self-redirect within 10s: only data requests loop (the page
-						// load rendered), so another reload would loop forever. Stay put.
-						if (r === "same") console.error(`[bosia] ${path} keeps redirecting to itself.`);
-						abandonRun();
-					}
+					// Cancelled or left the app: no run settles it — release goto()/use:enhance.
+					if (r !== "started") return abandonRun();
+					router.suppressScroll = keepNoScroll;
+					// The target may be the page already shown (/admin → /): forget the
+					// settled key so it runs as a real nav, not the hash-only shortcut.
+					lastNavKey = "";
 					return;
 				}
 				if (result?.error || (result === null && match.route.hasServerData)) {

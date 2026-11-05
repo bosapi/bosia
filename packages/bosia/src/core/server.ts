@@ -1439,34 +1439,27 @@ async function handleRequest(request: Request, url: URL): Promise<Response> {
 				// The router refuses what `redirect()` would have thrown on: a dangerous
 				// scheme or an unparseable URL. Answer as a failed load instead, keeping
 				// only Set-Cookie and Clear-Site-Data (a logout's): a Cache-Control must
-				// not let a cache keep the 500. `url` carries the proxy's scheme, like the page.
+				// not let a cache keep the 500. `url` carries the proxy's scheme with TRUST_PROXY.
 				const refused = !isNavigableLocation(location, url.href);
-				const carried = refused ? new Headers() : new Headers(response.headers);
 				if (refused) {
-					const err = new Error(
-						`Hook redirect refused: invalid or dangerous Location ${JSON.stringify(location)}.`,
-					);
-					console.error(err.message);
-					if (isDev) reportDevErrorFromCatch(err);
-					for (const c of response.headers.getSetCookie()) carried.append("set-cookie", c);
+					const message = `Hook redirect refused: Location ${JSON.stringify(location)}`;
+					console.error(message);
+					if (isDev) reportDevErrorFromCatch(new Error(message));
+					const headers = new Headers({ "content-type": "application/json" });
+					for (const c of response.headers.getSetCookie()) headers.append("set-cookie", c);
 					const clear = response.headers.get("clear-site-data");
-					if (clear) carried.set("clear-site-data", clear);
+					if (clear) headers.set("clear-site-data", clear);
+					const error = { status: 500, message: isDev ? message : "Internal Server Error" };
+					response = new Response(JSON.stringify({ error }), { status: 500, headers });
+				} else {
+					const headers = new Headers(response.headers);
+					headers.delete("location");
+					headers.delete("content-length");
+					headers.delete("content-encoding");
+					headers.set("content-type", "application/json");
+					const body = { redirect: location, status: response.status };
+					response = new Response(JSON.stringify(body), { status: 200, headers });
 				}
-				carried.delete("location");
-				carried.delete("content-length");
-				carried.delete("content-encoding");
-				carried.set("content-type", "application/json");
-				const message =
-					refused && isDev
-						? `Hook redirect refused: Location ${JSON.stringify(location)}`
-						: "Internal Server Error";
-				const body = refused
-					? { error: { status: 500, message } }
-					: { redirect: location, status: response.status };
-				response = new Response(JSON.stringify(body), {
-					status: refused ? 500 : 200,
-					headers: carried,
-				});
 			}
 		}
 
