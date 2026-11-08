@@ -367,6 +367,18 @@ describe.each(["prod", "dev"] as const)("%s", (mode) => {
 		);
 	});
 
+	test("refreshes that each redirect once never add up to the hop limit", async () => {
+		await open("/redirect-test/step/0");
+		await view.evaluate(`document.cookie = "advance=; Path=/; Max-Age=0"`);
+		await markSpa();
+		for (let i = 1; i <= 25; i++) {
+			await view.click("button");
+			await waitFor(`${pathIs(`/redirect-test/step/${i}`)} && ${hasText(`Step ${i}`)}`);
+		}
+		await stillSpa();
+		expect(errors).toEqual([]);
+	});
+
 	test("a hook redirect to a javascript: URL shows the error page", async () => {
 		await open("/redirect-test");
 		await markSpa();

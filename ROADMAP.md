@@ -91,7 +91,8 @@
 - [ ] ⚪ `hardLoad()` skips `abandonRun()`: a `beforeunload` "Stay" leaves `router.loading` set and `goto()` waiters hanging.
 - [x] ⚪ A hook redirect with `Location: ""` skipped the data-request conversion (`fetch` looped). Fixed 1.2.14: it is a redirect to the page itself, so the self-redirect rule applies.
 - [ ] ⚪ Page requests still send a hook's refused raw `Location` (`javascript:`, unparseable) to the browser, which shows its own error. Check every hook 3xx, render a 500 page.
-- [x] 🟡 Multi-hop redirect loops (`/a → /b → /a`) looped forever on client navs. Fixed 1.2.14: hops are counted per nav; past 20, the hop loads fully, so the browser's own limit applies.
+- [x] 🟡 Multi-hop redirect loops (`/a → /b → /a`) looped forever on client navs. Fixed 1.2.14: past 20 redirects in a row (no run settling), the hop loads fully.
+- [ ] ⚪ The hop count is "in a row", not per nav: a link clicked mid-chain inherits it and may load fully early. Carry a hop index through `navigate()` if it bites.
 - [ ] ⚪ `redirect(" /x")` validates trimmed but rebases/sends untrimmed: under `BASE_PATH` it skips the prefix. Send the trimmed value.
 - [ ] ⚪ `redirect()` gives `//evil` "protocol-relative" but `/\evil` "external URL"; the raw `//` check could go. `DANGEROUS_PROTOCOL` sits in basePath.ts; `toRouterPath` parses `pageHref` twice.
 - [ ] ⚪ A relative `use:enhance` redirect (`"profile"`) resolves against the current page; HTTP resolves it against the form's action URL (`/account/settings` → `/account/profile`).

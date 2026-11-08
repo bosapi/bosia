@@ -1435,7 +1435,7 @@ async function handleRequest(request: Request, url: URL): Promise<Response> {
 
 		if (dataReq && response.status >= 300 && response.status < 400) {
 			const location = response.headers.get("location");
-			// `Location: ""` is this page, as for a page request: still a redirect.
+			// `Location: ""` is a redirect to this page; the client's self-redirect rule takes it.
 			if (location !== null) {
 				// The router refuses what `redirect()` would have thrown on: a dangerous
 				// scheme or an unparseable URL. Answer as a failed load instead, keeping

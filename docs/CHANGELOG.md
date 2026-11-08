@@ -10,7 +10,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Changed
 
-- Navigation guide, hooks skill: an empty `Location` is a self-redirect; loops stop after 20 hops.
+- Navigation guide (EN + ID), hooks skill: empty `Location` redirects to itself; 20 in a row stop.
 
 ## [0.8.36] - 2026-11-05
 

@@ -37,6 +37,10 @@ const redirectTestHandle: Handle = async ({ event, resolve }) => {
 	// Two pages redirecting to each other: no hop is a self-redirect.
 	if (path === "/redirect-test/hop/a") return to("/redirect-test/hop/b");
 	if (path === "/redirect-test/hop/b") return to("/redirect-test/hop/a");
+	// A refresh that moves on: each step settles before the next redirect.
+	const step = path.match(/^\/redirect-test\/step\/(\d+)$/);
+	if (step && event.cookies.get("advance"))
+		return to(`/redirect-test/step/${+step[1] + 1}`, "advance=; Path=/; Max-Age=0");
 	return resolve(event);
 };
 

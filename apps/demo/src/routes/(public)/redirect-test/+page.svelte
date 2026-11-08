@@ -12,9 +12,11 @@
 		<a class="underline" href="/redirect-test/bad">Redirects to a javascript: URL</a>
 		<a class="underline" href="/redirect-test/empty">Redirects with an empty Location</a>
 		<a class="underline" href="/redirect-test/hop/a">Redirects back and forth between two pages</a>
+		<a class="underline" href="/redirect-test/step/0">Each refresh redirects to the next step</a>
 	</div>
 	<p class="text-sm text-muted-foreground">
 		The first renders client-side after one retry. The second reloads the page once. The third shows
-		the error page. The fourth reloads like the second. The fifth reloads after 20 hops.
+		the error page. The fourth reloads like the second. The fifth reloads after more than 20
+		redirects. The sixth never reloads.
 	</p>
 </section>

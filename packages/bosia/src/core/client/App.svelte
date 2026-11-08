@@ -132,11 +132,12 @@
 	// An invalidated run that was cancelled or redirected before applying its data
 	// already cleared the dirty set, so the next run refetches every loader instead.
 	let owedRefresh = false;
-	// Redirect hops since the last route change that wasn't a redirect hop. A full
-	// load stops at the browser's limit (~20); client hops would loop forever.
+	// Redirects in a row with no run settling in between: a hop never settles, so a
+	// chain (and an invalidate() mid-chain) keeps counting. A full load stops at the
+	// browser's limit (~20); client hops would loop forever. A link clicked mid-loop
+	// inherits the count, so it may load fully early; reset on user navs if that bites.
 	const MAX_REDIRECT_HOPS = 20;
 	let redirectHops = 0;
-	let redirectHop = false; // the next run is a redirect hop
 	// Skip bar on the very first effect run (initial hydration — data already present)
 	let firstNav = true;
 	let navDoneTimer: ReturnType<typeof setTimeout> | null = null;
@@ -156,6 +157,7 @@
 		LoadingComponent = null;
 	}
 	function abandonRun(scrolled?: Promise<void>) {
+		redirectHops = 0;
 		dropLoadingUI();
 		router.loading = false;
 		navPending = false;
@@ -170,6 +172,7 @@
 	// re-POST an entry a native form submit made; href= the same URL with a #hash
 	// would only scroll — so drop the hash.
 	function hardLoad(path: string) {
+		redirectHops = 0; // an unload cancelled by beforeunload starts over
 		// replace: the entry being reloaded is this one, so no extra history entry.
 		window.location.replace(path.split("#")[0]);
 	}
@@ -220,9 +223,6 @@
 		const pathname = url.pathname;
 		const navKey = pathname + url.search;
 		const match = findMatch(clientRoutes, pathname);
-		// A rerun (invalidate) keeps counting: a poll mid-chain must not restart it.
-		if (!redirectHop && path !== seenRoute) redirectHops = 0;
-		redirectHop = false;
 		if (!match) {
 			// No client route: a server-rendered 404, or Back onto one. Moving onto it
 			// needs the server to render it; a refresh on it just releases waiters.
@@ -399,6 +399,7 @@
 			target: { url: URL; params: Record<string, string> } | null,
 			replaced: boolean,
 		) => {
+			redirectHops = 0;
 			const scrolled = settleScroll(replaced);
 			const nav: Navigation = {
 				from: null,
@@ -445,7 +446,7 @@
 					console.error(`[bosia] ${path} keeps redirecting to itself.`);
 					return navPending ? hardLoad(path) : abandonRun();
 				}
-				// `Location: ""` is a redirect too: to this page, like HTTP.
+				// `Location: ""` is a redirect too: to this page.
 				if (typeof result?.redirect === "string") {
 					try {
 						toRouterPath(result.redirect, window.location.href);
@@ -476,7 +477,6 @@
 					});
 					// Cancelled or left the app: no run settles it — release goto()/use:enhance.
 					if (r !== "started") return abandonRun();
-					redirectHop = true;
 					router.suppressScroll = keepNoScroll;
 					// The target may be the page already shown (/admin → /): forget the
 					// settled key so it runs as a real nav, not the hash-only shortcut.
