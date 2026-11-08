@@ -91,6 +91,9 @@ beforeAll(async () => {
 			`\t\t\theaders: { Location: "/login", "Set-Cookie": "sid=; Path=/; Max-Age=0" },\n` +
 			`\t\t});\n` +
 			`\t}\n\n` +
+			`\tif (mode === "raw-redirect-empty") {\n` +
+			`\t\treturn new Response(null, { status: 302, headers: { Location: "" } });\n` +
+			`\t}\n\n` +
 			`\tif (mode === "raw-redirect-js" || mode === "raw-redirect-bad") {\n` +
 			`\t\tconst to = mode === "raw-redirect-js" ? "javascript:alert(1)" : "https://exa mple.com";\n` +
 			`\t\tconst headers = {\n` +
@@ -258,6 +261,13 @@ describe("a hook can redirect a data request", () => {
 		});
 		expect(await res.json()).toMatchObject({ redirect: "/login" });
 		expect(res.headers.get("set-cookie")).toContain("sid=");
+	});
+
+	// `fetch` would follow it back to the data URL, over and over.
+	test("an empty Location still becomes a JSON redirect (to the page itself)", async () => {
+		const res = await fetch(dataUrl("/admin"), { headers: { "x-guard": "raw-redirect-empty" } });
+		expect(res.status).toBe(200);
+		expect(await res.json()).toEqual({ redirect: "", status: 302 });
 	});
 
 	// The router would throw on these; it gets a failed load (500) instead.

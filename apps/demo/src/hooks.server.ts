@@ -33,6 +33,10 @@ const redirectTestHandle: Handle = async ({ event, resolve }) => {
 		return to(path, "rotated=1; Path=/; Max-Age=60");
 	if (path === "/redirect-test/loop") return to(path);
 	if (path === "/redirect-test/bad") return to("javascript:void(0)");
+	if (path === "/redirect-test/empty") return to("");
+	// Two pages redirecting to each other: no hop is a self-redirect.
+	if (path === "/redirect-test/hop/a") return to("/redirect-test/hop/b");
+	if (path === "/redirect-test/hop/b") return to("/redirect-test/hop/a");
 	return resolve(event);
 };
 

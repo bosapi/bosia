@@ -201,7 +201,7 @@ export async function prefetchPath(path: string): Promise<void> {
 	if (pending.get(path)?.run !== run) return;
 	pending.delete(path);
 	// A guard's redirect is the session's answer now, not in 30s.
-	if (data === null || !storable || data.error || data.redirect) return;
+	if (data === null || !storable || data.error || data.redirect != null) return;
 	if (prefetchCache.size >= MAX_PREFETCH_ENTRIES) {
 		const oldest = prefetchCache.keys().next().value;
 		if (oldest !== undefined) prefetchCache.delete(oldest);

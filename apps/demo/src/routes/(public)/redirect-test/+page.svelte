@@ -10,9 +10,11 @@
 		<a class="underline" href="/redirect-test/rotate">Rotates a cookie, then redirects to itself</a>
 		<a class="underline" href="/redirect-test/loop">Always redirects to itself</a>
 		<a class="underline" href="/redirect-test/bad">Redirects to a javascript: URL</a>
+		<a class="underline" href="/redirect-test/empty">Redirects with an empty Location</a>
+		<a class="underline" href="/redirect-test/hop/a">Redirects back and forth between two pages</a>
 	</div>
 	<p class="text-sm text-muted-foreground">
 		The first renders client-side after one retry. The second reloads the page once. The third shows
-		the error page.
+		the error page. The fourth reloads like the second. The fifth reloads after 20 hops.
 	</p>
 </section>

@@ -6,6 +6,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [1.2.14] - 2026-11-08
+
+### Fixed
+
+- Pages that redirect to each other in a loop stop after 20 hops instead of spinning forever.
+- A hook redirect with an empty `Location` counts as a redirect to the same page, not a hang.
+
 ## [1.2.13] - 2026-11-05
 
 ### Fixed

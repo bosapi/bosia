@@ -1,7 +1,7 @@
 # Bosia — Roadmap
 
 > Track what's done, what's next, and where we're headed.
-> Current version: **1.2.13**
+> Current version: **1.2.14**
 
 ---
 
@@ -89,9 +89,9 @@
 - [x] 🟡 A hook's raw redirect `Location` the router refuses (`javascript:`, unparseable) threw. Fixed 1.2.13: server and client check it; a 500 shows. A redirect to the same URL is retried once; still looping, a nav loads fully.
 - [ ] ⚪ A hook 3xx on a data request becomes a 200 JSON `{redirect}` that keeps the hook's Cache-Control: a shared cache could store a per-user redirect.
 - [ ] ⚪ `hardLoad()` skips `abandonRun()`: a `beforeunload` "Stay" leaves `router.loading` set and `goto()` waiters hanging.
-- [ ] ⚪ A hook redirect with `Location: ""` skips the data-request conversion: `fetch` loops on it, then the nav fails as a network error.
+- [x] ⚪ A hook redirect with `Location: ""` skipped the data-request conversion (`fetch` looped). Fixed 1.2.14: it is a redirect to the page itself, so the self-redirect rule applies.
 - [ ] ⚪ Page requests still send a hook's refused raw `Location` (`javascript:`, unparseable) to the browser, which shows its own error. Check every hook 3xx, render a 500 page.
-- [ ] 🟡 Multi-hop redirect loops (`/a → /b → /a`) loop forever on client navs (each hop "started"); a full load stops at "too many redirects". Count hops per nav, error past ~20.
+- [x] 🟡 Multi-hop redirect loops (`/a → /b → /a`) looped forever on client navs. Fixed 1.2.14: hops are counted per nav; past 20, the hop loads fully, so the browser's own limit applies.
 - [ ] ⚪ `redirect(" /x")` validates trimmed but rebases/sends untrimmed: under `BASE_PATH` it skips the prefix. Send the trimmed value.
 - [ ] ⚪ `redirect()` gives `//evil` "protocol-relative" but `/\evil` "external URL"; the raw `//` check could go. `DANGEROUS_PROTOCOL` sits in basePath.ts; `toRouterPath` parses `pageHref` twice.
 - [ ] ⚪ A relative `use:enhance` redirect (`"profile"`) resolves against the current page; HTTP resolves it against the form's action URL (`/account/settings` → `/account/profile`).

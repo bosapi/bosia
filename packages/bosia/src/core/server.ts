@@ -1435,7 +1435,8 @@ async function handleRequest(request: Request, url: URL): Promise<Response> {
 
 		if (dataReq && response.status >= 300 && response.status < 400) {
 			const location = response.headers.get("location");
-			if (location) {
+			// `Location: ""` is this page, as for a page request: still a redirect.
+			if (location !== null) {
 				// The router refuses what `redirect()` would have thrown on: a dangerous
 				// scheme or an unparseable URL. Answer as a failed load instead, keeping
 				// only Set-Cookie and Clear-Site-Data (a logout's): a Cache-Control must

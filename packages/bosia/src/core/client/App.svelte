@@ -132,6 +132,11 @@
 	// An invalidated run that was cancelled or redirected before applying its data
 	// already cleared the dirty set, so the next run refetches every loader instead.
 	let owedRefresh = false;
+	// Redirect hops since a nav something other than a redirect started. A full
+	// load stops at the browser's limit (~20); client hops would loop forever.
+	const MAX_REDIRECT_HOPS = 20;
+	let redirectHops = 0;
+	let redirectHop = false; // the next run is a redirect hop
 	// Skip bar on the very first effect run (initial hydration — data already present)
 	let firstNav = true;
 	let navDoneTimer: ReturnType<typeof setTimeout> | null = null;
@@ -215,6 +220,8 @@
 		const pathname = url.pathname;
 		const navKey = pathname + url.search;
 		const match = findMatch(clientRoutes, pathname);
+		if (!redirectHop) redirectHops = 0;
+		redirectHop = false;
 		if (!match) {
 			// No client route: a server-rendered 404, or Back onto one. Moving onto it
 			// needs the server to render it; a refresh on it just releases waiters.
@@ -364,7 +371,7 @@
 		// Still to itself: LOOP. A refused Location is left for the settle step.
 		const isSelf = (data: any) => {
 			try {
-				return !!data?.redirect && router.sameRoute(data.redirect, path);
+				return typeof data?.redirect === "string" && router.sameRoute(data.redirect, path);
 			} catch {
 				return false;
 			}
@@ -437,7 +444,8 @@
 					console.error(`[bosia] ${path} keeps redirecting to itself.`);
 					return navPending ? hardLoad(path) : abandonRun();
 				}
-				if (result?.redirect) {
+				// `Location: ""` is a redirect too: to this page, like HTTP.
+				if (typeof result?.redirect === "string") {
 					try {
 						toRouterPath(result.redirect, window.location.href);
 					} catch (err) {
@@ -448,7 +456,13 @@
 						result = null;
 					}
 				}
-				if (result?.redirect) {
+				if (typeof result?.redirect === "string") {
+					if (++redirectHops > MAX_REDIRECT_HOPS) {
+						// A chain (/a → /b → /a): load the hop fully, like LOOP above. The
+						// browser shows its own "too many redirects" if the page loops too.
+						console.error(`[bosia] ${path} redirected more than ${MAX_REDIRECT_HOPS} times.`);
+						return hardLoad(path);
+					}
 					// Replace: Back must skip the redirecting URL, not bounce off it again.
 					// navigate() resets suppressScroll; a noScroll goto keeps it through its redirect.
 					// The hop is a cancellable push nav: Back/hydration hand it on as "goto".
@@ -461,6 +475,7 @@
 					});
 					// Cancelled or left the app: no run settles it — release goto()/use:enhance.
 					if (r !== "started") return abandonRun();
+					redirectHop = true;
 					router.suppressScroll = keepNoScroll;
 					// The target may be the page already shown (/admin → /): forget the
 					// settled key so it runs as a real nav, not the hash-only shortcut.

@@ -344,6 +344,28 @@ describe.each(["prod", "dev"] as const)("%s", (mode) => {
 		await stillSpa();
 	});
 
+	test("an empty hook Location counts as a self-redirect", async () => {
+		await open("/redirect-test");
+		await markSpa();
+		await view.click('a[href="/redirect-test/empty"]');
+		await waitForError("keeps redirecting to itself");
+		await waitFor(
+			`${pathIs("/redirect-test/empty")} && window.__spa === undefined && ` +
+				`'hydrated' in document.documentElement.dataset && ${hasText("Empty redirect")}`,
+		);
+	});
+
+	test("a nav redirecting between two pages loads fully after 20 hops", async () => {
+		await open("/redirect-test");
+		await markSpa();
+		await view.click('a[href="/redirect-test/hop/a"]');
+		await waitForError("redirected more than 20 times");
+		await waitFor(
+			`window.__spa === undefined && 'hydrated' in document.documentElement.dataset && ` +
+				`${hasText("Hop")}`,
+		);
+	});
+
 	test("a hook redirect to a javascript: URL shows the error page", async () => {
 		await open("/redirect-test");
 		await markSpa();
