@@ -132,7 +132,7 @@
 	// An invalidated run that was cancelled or redirected before applying its data
 	// already cleared the dirty set, so the next run refetches every loader instead.
 	let owedRefresh = false;
-	// Redirect hops since a nav something other than a redirect started. A full
+	// Redirect hops since the last route change that wasn't a redirect hop. A full
 	// load stops at the browser's limit (~20); client hops would loop forever.
 	const MAX_REDIRECT_HOPS = 20;
 	let redirectHops = 0;
@@ -220,7 +220,8 @@
 		const pathname = url.pathname;
 		const navKey = pathname + url.search;
 		const match = findMatch(clientRoutes, pathname);
-		if (!redirectHop) redirectHops = 0;
+		// A rerun (invalidate) keeps counting: a poll mid-chain must not restart it.
+		if (!redirectHop && path !== seenRoute) redirectHops = 0;
 		redirectHop = false;
 		if (!match) {
 			// No client route: a server-rendered 404, or Back onto one. Moving onto it

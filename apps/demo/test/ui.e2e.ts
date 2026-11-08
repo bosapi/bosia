@@ -361,7 +361,8 @@ describe.each(["prod", "dev"] as const)("%s", (mode) => {
 		await view.click('a[href="/redirect-test/hop/a"]');
 		await waitForError("redirected more than 20 times");
 		await waitFor(
-			`window.__spa === undefined && 'hydrated' in document.documentElement.dataset && ` +
+			`(${pathIs("/redirect-test/hop/a")} || ${pathIs("/redirect-test/hop/b")}) && ` +
+				`window.__spa === undefined && 'hydrated' in document.documentElement.dataset && ` +
 				`${hasText("Hop")}`,
 		);
 	});

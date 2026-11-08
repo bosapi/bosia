@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [0.8.37] - 2026-11-08
+
+### Changed
+
+- Navigation guide, hooks skill: an empty `Location` is a self-redirect; loops stop after 20 hops.
+
 ## [0.8.36] - 2026-11-05
 
 ### Changed
