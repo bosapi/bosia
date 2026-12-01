@@ -74,9 +74,15 @@ describe("generateStaticSite", () => {
 			existsSync(join(workdir, "dist", "static", "dist", "client", "bosia-tw-abcdef1234.css")),
 		).toBe(true);
 		expect(existsSync(join(workdir, "dist", "static", "dist", "client", "hydrate.js"))).toBe(true);
+	});
 
-		rmSync(join(workdir, "dist", "static"), { recursive: true });
+	test("bun target leaves client bundles out with zero prerendered routes", () => {
+		touch(join(workdir, "public", "favicon.svg"), "<svg/>");
+		touch(join(workdir, "dist", "client", "hydrate.js"), "// js");
+
 		generateStaticSite("bun");
+
+		expect(existsSync(join(workdir, "dist", "static", "favicon.svg"))).toBe(true);
 		expect(existsSync(join(workdir, "dist", "static", "dist", "client"))).toBe(false);
 	});
 

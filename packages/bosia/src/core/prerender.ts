@@ -655,7 +655,7 @@ export function findPrerenderClash(targets: PrerenderTarget[]): string[] {
 
 export async function prerenderStaticRoutes(
 	manifest: RouteManifest,
-	target: RuntimeTarget = "bun",
+	target: RuntimeTarget,
 ): Promise<void> {
 	// A bad value would leave every page waiting for a request slot, or make every fetch throw.
 	const bad = (
@@ -979,9 +979,11 @@ export function generateStaticSite(target: RuntimeTarget): void {
 	// production containers can ship dist/ alone. Without this, apps with zero
 	// prerendered routes (pure SSR) would lose favicons and other public assets
 	// when public/ is dropped from the image. (bosia-tw-<hash>.css lives in
-	// dist/client/ and is served from the client walk, no mirror needed.)
+	// dist/client/, which the Bun server serves from disk; Workers gets the copy below.)
 	if (!hasPublic && !copyClient) {
-		console.log("\n⏭️  No public/ or prerendered pages — skipping static site output");
+		console.log(
+			`\n⏭️  No public/ or prerendered pages (${target} target) — skipping static site output`,
+		);
 		return;
 	}
 

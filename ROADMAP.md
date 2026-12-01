@@ -9,6 +9,9 @@
 
 - [x] 🔴 `generateStaticSite` copied `dist/client` into `dist/static` only with prerendered pages; Workers uploads only `dist/static`, so pure-SSR apps lost CSS/JS (404). Workers now always copies.
 - [x] ⚪ Review: `generateStaticSite(target)` takes no default, so a caller that forgets the target fails to compile.
+- [x] ⚪ Review 2: `prerenderStaticRoutes` drops its `"bun"` default too; the static-site comment and skip log say the target matters.
+- [ ] ⚪ Non-production Workers builds (`NODE_ENV=staging`) upload client `.map` files. Client-only code, but skip `*.map` in the copy if that matters.
+- [ ] ⚪ A `public/dist/` (or `Dist/` on case-insensitive disks) collides with `static/dist/client`; nothing warns. Rare; check it like `checkPrerenderPaths`.
 - [ ] 🟠 Workers + `BASE_PATH`: HTML links `${base}/dist/client/…` but files land at `/dist/client/` in `dist/static`, so based apps 404 their CSS/JS (prerendered ones too, before 1.2.15).
 - [ ] ⚪ Workers serves hashed `/dist/client/*` without `immutable` (Bun has it). Write a `dist/static/_headers` rule for hashed names.
 
