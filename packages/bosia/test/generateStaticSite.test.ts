@@ -39,7 +39,7 @@ describe("generateStaticSite", () => {
 		touch(join(workdir, "public", "bosia-tw.css"), "body{}");
 		touch(join(workdir, "public", "favicon.svg"), "<svg/>");
 
-		generateStaticSite();
+		generateStaticSite("bun");
 
 		expect(existsSync(join(workdir, "dist", "static", "bosia-tw.css"))).toBe(true);
 		expect(existsSync(join(workdir, "dist", "static", "favicon.svg"))).toBe(true);
@@ -52,7 +52,7 @@ describe("generateStaticSite", () => {
 		touch(join(workdir, "dist", "client", "hydrate.js"), "// js");
 		touch(join(workdir, "dist", "client", "bosia-tw-abcdef1234.css"), "body{}");
 
-		generateStaticSite();
+		generateStaticSite("bun");
 
 		expect(existsSync(join(workdir, "dist", "static", "bosia-tw.css"))).toBe(true);
 		expect(existsSync(join(workdir, "dist", "static", "about.html"))).toBe(true);
@@ -87,7 +87,7 @@ describe("generateStaticSite", () => {
 	});
 
 	test("skips entirely when neither public/ nor prerendered/ exists", () => {
-		generateStaticSite();
+		generateStaticSite("bun");
 		expect(existsSync(join(workdir, "dist", "static"))).toBe(false);
 	});
 });

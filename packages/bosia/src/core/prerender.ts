@@ -968,7 +968,7 @@ export async function prerenderStaticRoutes(
 
 // ─── Static Site Output ──────────────────────────────────
 
-export function generateStaticSite(target: RuntimeTarget = "bun"): void {
+export function generateStaticSite(target: RuntimeTarget): void {
 	const hasPublic = existsSync("./public");
 	const hasPrerender = existsSync(`${OUT_DIR}/prerendered`);
 	// Workers uploads only dist/static, so it needs the client bundles even with no

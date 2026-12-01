@@ -8,6 +8,9 @@
 ## bosia 1.2.15 (2026-12-01) — Workers ships client assets without prerender
 
 - [x] 🔴 `generateStaticSite` copied `dist/client` into `dist/static` only with prerendered pages; Workers uploads only `dist/static`, so pure-SSR apps lost CSS/JS (404). Workers now always copies.
+- [x] ⚪ Review: `generateStaticSite(target)` takes no default, so a caller that forgets the target fails to compile.
+- [ ] 🟠 Workers + `BASE_PATH`: HTML links `${base}/dist/client/…` but files land at `/dist/client/` in `dist/static`, so based apps 404 their CSS/JS (prerendered ones too, before 1.2.15).
+- [ ] ⚪ Workers serves hashed `/dist/client/*` without `immutable` (Bun has it). Write a `dist/static/_headers` rule for hashed names.
 
 ## bosia 1.2.11 (2026-10-28) — `ALLOWED_HOSTS`
 
