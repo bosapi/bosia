@@ -968,16 +968,19 @@ export async function prerenderStaticRoutes(
 
 // ─── Static Site Output ──────────────────────────────────
 
-export function generateStaticSite(): void {
+export function generateStaticSite(target: RuntimeTarget = "bun"): void {
 	const hasPublic = existsSync("./public");
 	const hasPrerender = existsSync(`${OUT_DIR}/prerendered`);
+	// Workers uploads only dist/static, so it needs the client bundles even with no
+	// prerendered page. The Bun server serves dist/client from disk.
+	const copyClient = hasPrerender || target === "workers";
 
 	// Mirror `public/` → `dist/static/` on every build (not only SSG builds) so
 	// production containers can ship dist/ alone. Without this, apps with zero
 	// prerendered routes (pure SSR) would lose favicons and other public assets
 	// when public/ is dropped from the image. (bosia-tw-<hash>.css lives in
 	// dist/client/ and is served from the client walk, no mirror needed.)
-	if (!hasPublic && !hasPrerender) {
+	if (!hasPublic && !copyClient) {
 		console.log("\n⏭️  No public/ or prerendered pages — skipping static site output");
 		return;
 	}
@@ -993,7 +996,10 @@ export function generateStaticSite(): void {
 	// 2. HTML files from prerendering (SSG output only)
 	if (hasPrerender) {
 		cpSync(`${OUT_DIR}/prerendered`, `${OUT_DIR}/static`, { recursive: true });
-		// 3. Client JS/CSS — preserves /dist/client/... absolute paths used in HTML
+	}
+
+	// 3. Client JS/CSS — preserves /dist/client/... absolute paths used in HTML
+	if (copyClient) {
 		cpSync(`${OUT_DIR}/client`, `${OUT_DIR}/static/dist/client`, { recursive: true });
 	}
 

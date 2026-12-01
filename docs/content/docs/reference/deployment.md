@@ -236,7 +236,7 @@ export default defineConfig({ target: "workers" });
 
 On top of the usual `dist/`, a Workers build writes:
 
-- `dist/worker/index.js` — the worker. Static files and prerendered pages in `dist/static/` are served by Cloudflare before it runs.
+- `dist/worker/index.js` — the worker. Static files, client JS/CSS and prerendered pages in `dist/static/` are served by Cloudflare before it runs.
 - `wrangler.jsonc` — only when you don't have one yet. It's yours from then on: add bindings (D1, KV, R2) and `vars` there. A rebuild never overwrites it.
 
 Try it locally with `bosia start` — for a Workers build it runs `wrangler dev` (Wrangler is fetched on first use). Deploy with:

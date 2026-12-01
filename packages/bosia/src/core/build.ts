@@ -472,7 +472,7 @@ if (!devBuild) {
 }
 
 // 10. Generate static site output (HTML + client assets + public → dist/static/)
-if (!devBuild) generateStaticSite();
+if (!devBuild) generateStaticSite(target);
 
 // 10b. Precompress client assets + prerendered HTML (.br/.gz siblings) for the
 // Bun server. Runs after the static mirror so dist/static — the Workers upload

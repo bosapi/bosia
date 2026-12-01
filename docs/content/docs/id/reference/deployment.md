@@ -236,7 +236,7 @@ export default defineConfig({ target: "workers" });
 
 Selain `dist/` seperti biasa, build Workers menulis:
 
-- `dist/worker/index.js` — worker-nya. File statis dan halaman prerender di `dist/static/` dilayani Cloudflare sebelum worker berjalan.
+- `dist/worker/index.js` — worker-nya. File statis, JS/CSS klien, dan halaman prerender di `dist/static/` dilayani Cloudflare sebelum worker berjalan.
 - `wrangler.jsonc` — hanya jika kamu belum punya. Setelah itu file ini milikmu: tambahkan binding (D1, KV, R2) dan `vars` di sana. Build ulang tidak pernah menimpanya.
 
 Coba secara lokal dengan `bosia start` — untuk build Workers perintah ini menjalankan `wrangler dev` (Wrangler diunduh saat pertama dipakai). Deploy dengan:

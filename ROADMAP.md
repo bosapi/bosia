@@ -1,9 +1,13 @@
 # Bosia — Roadmap
 
 > Track what's done, what's next, and where we're headed.
-> Current version: **1.2.14**
+> Current version: **1.2.15**
 
 ---
+
+## bosia 1.2.15 (2026-12-01) — Workers ships client assets without prerender
+
+- [x] 🔴 `generateStaticSite` copied `dist/client` into `dist/static` only with prerendered pages; Workers uploads only `dist/static`, so pure-SSR apps lost CSS/JS (404). Workers now always copies.
 
 ## bosia 1.2.11 (2026-10-28) — `ALLOWED_HOSTS`
 

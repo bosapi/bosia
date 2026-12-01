@@ -62,6 +62,30 @@ describe("generateStaticSite", () => {
 		).toBe(true);
 	});
 
+	// Workers uploads only dist/static; the Bun server serves dist/client from disk.
+	test("workers target copies client bundles with zero prerendered routes", () => {
+		touch(join(workdir, "public", "favicon.svg"), "<svg/>");
+		touch(join(workdir, "dist", "client", "hydrate.js"), "// js");
+		touch(join(workdir, "dist", "client", "bosia-tw-abcdef1234.css"), "body{}");
+
+		generateStaticSite("workers");
+
+		expect(
+			existsSync(join(workdir, "dist", "static", "dist", "client", "bosia-tw-abcdef1234.css")),
+		).toBe(true);
+		expect(existsSync(join(workdir, "dist", "static", "dist", "client", "hydrate.js"))).toBe(true);
+
+		rmSync(join(workdir, "dist", "static"), { recursive: true });
+		generateStaticSite("bun");
+		expect(existsSync(join(workdir, "dist", "static", "dist", "client"))).toBe(false);
+	});
+
+	test("workers target writes dist/static even without public/", () => {
+		touch(join(workdir, "dist", "client", "hydrate.js"), "// js");
+		generateStaticSite("workers");
+		expect(existsSync(join(workdir, "dist", "static", "dist", "client", "hydrate.js"))).toBe(true);
+	});
+
 	test("skips entirely when neither public/ nor prerendered/ exists", () => {
 		generateStaticSite();
 		expect(existsSync(join(workdir, "dist", "static"))).toBe(false);

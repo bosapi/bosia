@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [0.8.38] - 2026-12-01
+
+### Changed
+
+- Deployment guide notes that Workers serves client JS/CSS from `dist/static/`.
+
 ## [0.8.37] - 2026-11-08
 
 ### Changed

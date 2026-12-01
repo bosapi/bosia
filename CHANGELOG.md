@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [1.2.15] - 2026-12-01
+
+### Fixed
+
+- Workers apps with no prerendered page now ship their CSS and JS, so pages load styled.
+
 ## [1.2.14] - 2026-11-08
 
 ### Fixed
