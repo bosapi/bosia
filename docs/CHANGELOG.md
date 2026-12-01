@@ -11,6 +11,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 ### Changed
 
 - Deployment guide notes that Workers serves client JS/CSS from `dist/static/`.
+- Cloudflare skill says `dist/static` holds the client JS/CSS, so keep `assets.directory` as is.
 
 ## [0.8.37] - 2026-11-08
 

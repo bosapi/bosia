@@ -53,7 +53,7 @@ export default defineConfig({ target: "workers" });
 
 ### R2 — `wrangler.jsonc` is the user's file
 
-Bindings (`d1_databases`, `kv_namespaces`, `r2_buckets`) and `vars` go there. Bosia never overwrites it — edit it, don't delete it to "regenerate". Keep `main`, `assets.directory` and `compatibility_flags: ["nodejs_compat"]` as generated.
+Bindings (`d1_databases`, `kv_namespaces`, `r2_buckets`) and `vars` go there. Bosia never overwrites it — edit it, don't delete it to "regenerate". Keep `main`, `assets.directory` and `compatibility_flags: ["nodejs_compat"]` as generated. `dist/static` holds `public/`, prerendered pages and the client JS/CSS (`/dist/client/*`); the worker can't serve files, so don't point `assets.directory` elsewhere.
 
 ### R3 — Bindings come from `event.platform.env`
 
