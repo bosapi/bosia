@@ -16,6 +16,7 @@
 - [x] 🟡 Review: warm-up renders `${base}` (`/` 404'd outside the mount); `_headers`/`_redirects`/`.assetsignore` stay at the `dist/static` root (copied there via a `cpSync` filter; docs: rules need the base).
 - [ ] ⚪ Workers + base: prerendered root is served at `/sso/` (Cloudflare 307), client `replaceState`s to `/sso`, so each reload redirects. Write `sso.html` too if it matters.
 - [ ] ⚪ `BASE_PATH` with `.`/`..` segments isn't rejected; `/../x` would copy `dist/static` files outside it. Validate in `normalizeBase`.
+- [ ] ⚪ Workers: a `BASE_PATH` with `%20`/spaces names a `dist/static` folder Cloudflare won't match (it decodes URLs). Reject such bases too.
 - [ ] ⚪ Workers serves hashed `/dist/client/*` without `immutable` (Bun has it). Write a `dist/static/_headers` rule for hashed names.
 
 ## bosia 1.2.11 (2026-10-28) — `ALLOWED_HOSTS`

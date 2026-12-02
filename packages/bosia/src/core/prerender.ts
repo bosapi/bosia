@@ -1005,7 +1005,10 @@ export function generateStaticSite(target: RuntimeTarget): void {
 		// ignored and served as public files. Their rules still need full URLs.
 		const atRoot = base ? CLOUDFLARE_ROOT_FILES : [];
 		const skip = atRoot.map((name) => resolve("public", name));
-		cpSync("./public", dest, { recursive: true, filter: (src) => !skip.includes(resolve(src)) });
+		cpSync("./public", dest, {
+			recursive: true,
+			filter: base ? (src) => !skip.includes(resolve(src)) : undefined,
+		});
 		for (const name of atRoot) {
 			if (existsSync(`./public/${name}`)) cpSync(`./public/${name}`, `${root}/${name}`);
 		}

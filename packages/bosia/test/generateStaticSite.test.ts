@@ -98,7 +98,9 @@ describe("generateStaticSite", () => {
 		touch(join(workdir, "public", "favicon.svg"), "<svg/>");
 		touch(join(workdir, "dist", "prerendered", "about.html"), "<html/>");
 		touch(join(workdir, "dist", "client", "bosia-tw-abcdef1234.css"), "body{}");
-		touch(join(workdir, "public", "_headers"), "/*\n  X-Frame-Options: DENY\n");
+		for (const name of ["_headers", "_redirects", ".assetsignore", "sub/_headers"]) {
+			touch(join(workdir, "public", name), "x");
+		}
 		const baseBefore = process.env.BASE_PATH;
 		process.env.BASE_PATH = "/sso";
 		resetBaseCache();
@@ -109,9 +111,12 @@ describe("generateStaticSite", () => {
 			expect(existsSync(join(sso, "about.html"))).toBe(true);
 			expect(existsSync(join(sso, "dist", "client", "bosia-tw-abcdef1234.css"))).toBe(true);
 			expect(existsSync(join(workdir, "dist", "static", "dist"))).toBe(false);
-			// Cloudflare reads _headers only at the assets root.
-			expect(existsSync(join(workdir, "dist", "static", "_headers"))).toBe(true);
-			expect(existsSync(join(sso, "_headers"))).toBe(false);
+			// Cloudflare reads these only at the assets root; a nested one keeps its URL.
+			for (const name of ["_headers", "_redirects", ".assetsignore"]) {
+				expect(existsSync(join(workdir, "dist", "static", name))).toBe(true);
+				expect(existsSync(join(sso, name))).toBe(false);
+			}
+			expect(existsSync(join(sso, "sub", "_headers"))).toBe(true);
 
 			rmSync(join(workdir, "dist", "static"), { recursive: true });
 			generateStaticSite("bun");
