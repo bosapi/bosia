@@ -5,6 +5,14 @@
 
 ---
 
+## bosia 1.2.16 (2026-12-02) — Workers + `BASE_PATH`
+
+- [x] 🟠 Workers + `BASE_PATH` (1.2.16): `dist/static` files go under the base (like SvelteKit adapter-cloudflare); the worker gets `BASE_PATH` baked in at build, as it can't read `.env`.
+- [x] 🟡 Review: warm-up renders `${base}` (`/` 404'd outside the mount); `_headers`/`_redirects`/`.assetsignore` stay at the `dist/static` root (copied there via a `cpSync` filter; docs: rules need the base).
+- [ ] ⚪ Workers + base: prerendered root is served at `/sso/` (Cloudflare 307), client `replaceState`s to `/sso`, so each reload redirects. Write `sso.html` too if it matters.
+- [ ] ⚪ `BASE_PATH` with `.`/`..` segments isn't rejected; `/../x` would copy `dist/static` files outside it. Validate in `normalizeBase`.
+- [ ] ⚪ Workers: a `BASE_PATH` with `%20`/spaces names a `dist/static` folder Cloudflare won't match (it decodes URLs). Reject such bases too.
+
 ## bosia 1.2.15 (2026-12-01) — Workers ships client assets without prerender
 
 - [x] 🔴 `generateStaticSite` copied `dist/client` into `dist/static` only with prerendered pages; Workers uploads only `dist/static`, so pure-SSR apps lost CSS/JS (404). Workers now always copies.
@@ -12,11 +20,6 @@
 - [x] ⚪ Review 2: `prerenderStaticRoutes` drops its `"bun"` default too; the static-site comment and skip log say the target matters.
 - [ ] ⚪ Non-production Workers builds (`NODE_ENV=staging`) upload client `.map` files. Client-only code, but skip `*.map` in the copy if that matters.
 - [ ] ⚪ A `public/dist/` (or `Dist/` on case-insensitive disks) collides with `static/dist/client`; nothing warns. Rare; check it like `checkPrerenderPaths`.
-- [x] 🟠 Workers + `BASE_PATH` (1.2.16): `dist/static` files go under the base (like SvelteKit adapter-cloudflare); the worker gets `BASE_PATH` baked in at build, as it can't read `.env`.
-- [x] 🟡 Review: warm-up renders `${base}` (`/` 404'd outside the mount); `_headers`/`_redirects`/`.assetsignore` stay at the `dist/static` root (copied there via a `cpSync` filter; docs: rules need the base).
-- [ ] ⚪ Workers + base: prerendered root is served at `/sso/` (Cloudflare 307), client `replaceState`s to `/sso`, so each reload redirects. Write `sso.html` too if it matters.
-- [ ] ⚪ `BASE_PATH` with `.`/`..` segments isn't rejected; `/../x` would copy `dist/static` files outside it. Validate in `normalizeBase`.
-- [ ] ⚪ Workers: a `BASE_PATH` with `%20`/spaces names a `dist/static` folder Cloudflare won't match (it decodes URLs). Reject such bases too.
 - [ ] ⚪ Workers serves hashed `/dist/client/*` without `immutable` (Bun has it). Write a `dist/static/_headers` rule for hashed names.
 
 ## bosia 1.2.11 (2026-10-28) — `ALLOWED_HOSTS`
