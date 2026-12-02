@@ -22,7 +22,7 @@ twMerge("");
 const app = await createApp({ handle });
 
 // The first request in an isolate paid ~5ms of V8 compiling the render path, on a
-// 10ms CPU budget. Render `/` once now instead — startup CPU is budgeted apart.
+// 10ms CPU budget. Render the app root once now instead — startup CPU is budgeted apart.
 // The page renders before fetch() resolves; its body is never read, since
 // startup can't do stream I/O. Any failure only means less is warm, so it's
 // swallowed, and console is muted so it doesn't look like a real request.

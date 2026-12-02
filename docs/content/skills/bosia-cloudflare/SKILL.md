@@ -80,7 +80,7 @@ declare module "bosia" {
 
 ### R4 — Runtime vars come from Cloudflare, not `.env`
 
-`.env` files are not deployed. Values: `vars` in `wrangler.jsonc`, `bunx wrangler secret put NAME` for secrets, `.dev.vars` for local `wrangler dev` (gitignored). They still read through `$env` / `process.env`; names still come from `.env*` files (see [[bosia-env]]). `PORT`, `IDLE_TIMEOUT`, `BOSIA_REUSE_PORT` do nothing on Workers. `BASE_PATH` is baked in at build: set it where `bosia build` runs, never in `vars`. Static files then live under `dist/static/<base>/`; a prerendered home page is served at `/<base>/` (Cloudflare redirects `/<base>`).
+`.env` files are not deployed. Values: `vars` in `wrangler.jsonc`, `bunx wrangler secret put NAME` for secrets, `.dev.vars` for local `wrangler dev` (gitignored). They still read through `$env` / `process.env`; names still come from `.env*` files (see [[bosia-env]]). `PORT`, `IDLE_TIMEOUT`, `BOSIA_REUSE_PORT` do nothing on Workers. `BASE_PATH` is baked in at build: set it where `bosia build` runs, never in `vars`. Static files then live under `dist/static/<base>/`; a prerendered home page is served at `/<base>/` (Cloudflare redirects `/<base>`). `public/_headers`/`_redirects`/`.assetsignore` stay at the root; their paths must include the base.
 
 ### R5 — No Bun APIs, no filesystem in server code
 

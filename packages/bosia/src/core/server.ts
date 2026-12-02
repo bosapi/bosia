@@ -1291,7 +1291,7 @@ async function handleRequest(request: Request, url: URL): Promise<Response> {
 
 	// After applyForwarded, so the public host is the one checked. /_health stays
 	// open: orchestrators probe it by pod IP.
-	// Workers' warm-up renders `http://localhost/`; a 400 would leave the render path cold.
+	// Workers' warm-up renders the app root on `localhost`; a 400 would leave the render path cold.
 	if (
 		ALLOWED_HOSTS.size > 0 &&
 		!warmingUp &&

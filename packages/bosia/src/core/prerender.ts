@@ -1,4 +1,4 @@
-import { writeFileSync, mkdirSync, cpSync, existsSync, readFileSync, renameSync } from "fs";
+import { writeFileSync, mkdirSync, cpSync, existsSync, readFileSync } from "fs";
 import { createServer } from "net";
 import { join, resolve } from "path";
 import { pathToFileURL } from "url";
@@ -992,21 +992,22 @@ export function generateStaticSite(target: RuntimeTarget): void {
 	// Cloudflare's asset server matches the full URL, BASE_PATH included, so Workers
 	// files go under it (like SvelteKit's adapter-cloudflare). The Bun server strips
 	// the base before it looks in dist/static, so its files stay at the root.
-	const dest = target === "workers" ? `${OUT_DIR}/static${currentBase()}` : `${OUT_DIR}/static`;
+	const root = `${OUT_DIR}/static`;
+	const base = target === "workers" ? currentBase() : "";
+	const dest = root + base;
 
 	console.log("\n📦 Generating static site...");
 	mkdirSync(dest, { recursive: true });
 
 	// 1. Public assets (favicon, etc.) — preserves absolute /... paths
 	if (hasPublic) {
-		cpSync("./public", dest, { recursive: true });
 		// Cloudflare reads these only at the assets root; under the base they'd be
-		// ignored and served as public files.
-		if (dest !== `${OUT_DIR}/static`) {
-			for (const name of CLOUDFLARE_ROOT_FILES) {
-				if (existsSync(`${dest}/${name}`))
-					renameSync(`${dest}/${name}`, `${OUT_DIR}/static/${name}`);
-			}
+		// ignored and served as public files. Their rules still need full URLs.
+		const atRoot = base ? CLOUDFLARE_ROOT_FILES : [];
+		const skip = atRoot.map((name) => resolve("public", name));
+		cpSync("./public", dest, { recursive: true, filter: (src) => !skip.includes(resolve(src)) });
+		for (const name of atRoot) {
+			if (existsSync(`./public/${name}`)) cpSync(`./public/${name}`, `${root}/${name}`);
 		}
 	}
 
