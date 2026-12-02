@@ -1,4 +1,4 @@
-import { writeFileSync, mkdirSync, cpSync, existsSync, readFileSync } from "fs";
+import { writeFileSync, mkdirSync, cpSync, existsSync, readFileSync, renameSync } from "fs";
 import { createServer } from "net";
 import { join, resolve } from "path";
 import { pathToFileURL } from "url";
@@ -968,6 +968,8 @@ export async function prerenderStaticRoutes(
 
 // ─── Static Site Output ──────────────────────────────────
 
+const CLOUDFLARE_ROOT_FILES = ["_headers", "_redirects", ".assetsignore"];
+
 export function generateStaticSite(target: RuntimeTarget): void {
 	const hasPublic = existsSync("./public");
 	const hasPrerender = existsSync(`${OUT_DIR}/prerendered`);
@@ -998,6 +1000,14 @@ export function generateStaticSite(target: RuntimeTarget): void {
 	// 1. Public assets (favicon, etc.) — preserves absolute /... paths
 	if (hasPublic) {
 		cpSync("./public", dest, { recursive: true });
+		// Cloudflare reads these only at the assets root; under the base they'd be
+		// ignored and served as public files.
+		if (dest !== `${OUT_DIR}/static`) {
+			for (const name of CLOUDFLARE_ROOT_FILES) {
+				if (existsSync(`${dest}/${name}`))
+					renameSync(`${dest}/${name}`, `${OUT_DIR}/static/${name}`);
+			}
+		}
 	}
 
 	// 2. HTML files from prerendering (SSG output only)

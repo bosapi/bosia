@@ -11,6 +11,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 ### Fixed
 
 - Workers apps under a `BASE_PATH` now load their CSS, JS, public files and prerendered pages.
+- Under a `BASE_PATH` on Workers, `_headers` and `_redirects` keep working and startup warms up.
 
 ### Changed
 

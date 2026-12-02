@@ -11,6 +11,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 ### Changed
 
 - Workers docs and Cloudflare skill: set `BASE_PATH` at build time, not in `vars`.
+- Deployment guide: the build/runtime `BASE_PATH` warning doesn't apply on Workers.
 
 ## [0.8.38] - 2026-12-01
 

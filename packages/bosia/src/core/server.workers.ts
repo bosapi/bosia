@@ -6,6 +6,7 @@
 import { config, handle } from "bosia:workers-runtime";
 import { twMerge } from "tailwind-merge";
 
+import { currentBase } from "./appBase.ts";
 import { setBosiaConfig } from "./config.ts";
 import type { PlatformEnv } from "./hooks.ts";
 import { disableCompression } from "./html.ts";
@@ -29,7 +30,8 @@ const quiet = { log: console.log, warn: console.warn, error: console.error };
 console.log = console.warn = console.error = () => {};
 setWarmingUp(true);
 try {
-	await app.fetchUnobserved(new Request("http://localhost/"));
+	// Under BASE_PATH, `/` is outside the mount and would 404 before rendering.
+	await app.fetchUnobserved(new Request(`http://localhost${currentBase() || "/"}`));
 } catch {
 	// best effort
 } finally {

@@ -237,6 +237,7 @@ describe("workers target build", () => {
 
 	// The worker can't read .env, so the build bakes BASE_PATH in; this test process
 	// has no BASE_PATH. Static files go under it, as the asset server matches full URLs.
+	// Keep it last: it leaves tmpDir built under /sso.
 	test("BASE_PATH is baked into the worker and dist/static is laid out under it", async () => {
 		await build({ BASE_PATH: "/sso" });
 		const sso = join(tmpDir, "dist", "static", "sso");
@@ -247,10 +248,13 @@ describe("workers target build", () => {
 
 		const copy = join(tmpDir, ".worker-under-test-sso");
 		cpSync(join(tmpDir, "dist", "worker"), copy, { recursive: true });
+		const rendersBefore = ((globalThis as Record<string, unknown>).__renders as number) ?? 0;
 		const worker = (await import(join(copy, "index.js"))).default;
 		const res = await worker.fetch(new Request("http://x/sso/hello"), env);
 		expect(res.status).toBe(200);
 		expect(await res.text()).toContain("/sso/dist/client/");
 		expect((await worker.fetch(new Request("http://x/hello"), env)).status).toBe(404);
+		// The startup warm-up rendered the mounted root, not a 404 outside the mount.
+		expect((globalThis as Record<string, unknown>).__renders).toBeGreaterThan(rendersBefore);
 	}, 180_000);
 });

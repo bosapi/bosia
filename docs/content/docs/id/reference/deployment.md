@@ -167,7 +167,7 @@ throw redirect(303, "/masuk"); // → /sso/masuk di kabel
 
 Begitu pula `event.url.pathname`, yang sudah berada di ruang aplikasi saat Anda membacanya. Gunakan `base` hanya saat menyusun URL absolut secara manual, misalnya `${url.origin}${base}/reset?t=...` untuk tautan yang keluar dari aplikasi.
 
-**Build dan runtime harus sepakat.** CSS terkompilasi, tabel rute klien, dan markup di berkas `.svelte` Anda semuanya ditulis ulang saat build, jadi `BASE_PATH` harus disetel untuk `bosia build` maupun `bosia start`. Build mencatat nilainya ke `dist/manifest.json` dan server memperingatkan saat start jika berbeda:
+**Build dan runtime harus sepakat.** CSS terkompilasi, tabel rute klien, dan markup di berkas `.svelte` Anda semuanya ditulis ulang saat build, jadi `BASE_PATH` harus disetel untuk `bosia build` maupun `bosia start`. Build mencatat nilainya ke `dist/manifest.json` dan server memperingatkan saat start jika berbeda (di Workers, build menanamnya ke worker, jadi tidak mungkin berbeda):
 
 ```
 ⚠️  Built for BASE_PATH="/sso" but running with "" — CSS urls and the client route table are baked in and will not match.
