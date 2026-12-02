@@ -6,6 +6,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [1.2.16] - 2026-12-02
+
+### Fixed
+
+- Workers apps under a `BASE_PATH` now load their CSS, JS, public files and prerendered pages.
+
+### Changed
+
+- On Workers, `BASE_PATH` is set at build time only; the worker no longer reads it from `vars`.
+
 ## [1.2.15] - 2026-12-01
 
 ### Fixed

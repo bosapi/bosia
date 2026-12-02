@@ -551,7 +551,12 @@ async function buildWorker(): Promise<void> {
 		naming: { entry: "index.[ext]" },
 		minify: isProduction,
 		external: ["node:*"],
-		define: { "process.env.NODE_ENV": JSON.stringify(process.env.NODE_ENV ?? "development") },
+		// BASE_PATH is baked in: the worker can't read .env, and the CSS, links and
+		// route table were already built with this value (Next/SvelteKit do the same).
+		define: {
+			"process.env.NODE_ENV": JSON.stringify(process.env.NODE_ENV ?? "development"),
+			"process.env.BASE_PATH": JSON.stringify(currentBase()),
+		},
 		plugins: [
 			stubSvelteCompiler(),
 			makeBosiaPlugin("bun", "workers"),

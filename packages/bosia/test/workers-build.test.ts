@@ -234,4 +234,23 @@ describe("workers target build", () => {
 		expect(staleWorker).toBe(false);
 		expect(existsSync(join(tmpDir, ".bosia", "artifacts.ts"))).toBe(false);
 	}, 180_000);
+
+	// The worker can't read .env, so the build bakes BASE_PATH in; this test process
+	// has no BASE_PATH. Static files go under it, as the asset server matches full URLs.
+	test("BASE_PATH is baked into the worker and dist/static is laid out under it", async () => {
+		await build({ BASE_PATH: "/sso" });
+		const sso = join(tmpDir, "dist", "static", "sso");
+		const client = readdirSync(join(sso, "dist", "client"));
+		expect(client.some((n) => /^bosia-tw-.*\.css$/.test(n))).toBe(true);
+		expect(existsSync(join(sso, "fixed.html"))).toBe(true);
+		expect(existsSync(join(tmpDir, "dist", "static", "fixed.html"))).toBe(false);
+
+		const copy = join(tmpDir, ".worker-under-test-sso");
+		cpSync(join(tmpDir, "dist", "worker"), copy, { recursive: true });
+		const worker = (await import(join(copy, "index.js"))).default;
+		const res = await worker.fetch(new Request("http://x/sso/hello"), env);
+		expect(res.status).toBe(200);
+		expect(await res.text()).toContain("/sso/dist/client/");
+		expect((await worker.fetch(new Request("http://x/hello"), env)).status).toBe(404);
+	}, 180_000);
 });

@@ -10,6 +10,7 @@ import {
 } from "fs";
 import { tmpdir } from "os";
 import { join } from "path";
+import { resetBaseCache } from "../src/core/appBase.ts";
 import { generateStaticSite } from "../src/core/prerender.ts";
 
 let workdir: string;
@@ -90,6 +91,31 @@ describe("generateStaticSite", () => {
 		touch(join(workdir, "dist", "client", "hydrate.js"), "// js");
 		generateStaticSite("workers");
 		expect(existsSync(join(workdir, "dist", "static", "dist", "client", "hydrate.js"))).toBe(true);
+	});
+
+	// Cloudflare's asset server matches the full URL; Bun strips the base before looking.
+	test("workers target puts files under BASE_PATH; bun target doesn't", () => {
+		touch(join(workdir, "public", "favicon.svg"), "<svg/>");
+		touch(join(workdir, "dist", "prerendered", "about.html"), "<html/>");
+		touch(join(workdir, "dist", "client", "bosia-tw-abcdef1234.css"), "body{}");
+		process.env.BASE_PATH = "/sso";
+		resetBaseCache();
+		try {
+			generateStaticSite("workers");
+			const sso = join(workdir, "dist", "static", "sso");
+			expect(existsSync(join(sso, "favicon.svg"))).toBe(true);
+			expect(existsSync(join(sso, "about.html"))).toBe(true);
+			expect(existsSync(join(sso, "dist", "client", "bosia-tw-abcdef1234.css"))).toBe(true);
+			expect(existsSync(join(workdir, "dist", "static", "dist"))).toBe(false);
+
+			rmSync(join(workdir, "dist", "static"), { recursive: true });
+			generateStaticSite("bun");
+			expect(existsSync(join(workdir, "dist", "static", "about.html"))).toBe(true);
+			expect(existsSync(join(workdir, "dist", "static", "sso"))).toBe(false);
+		} finally {
+			delete process.env.BASE_PATH;
+			resetBaseCache();
+		}
 	});
 
 	test("skips entirely when neither public/ nor prerendered/ exists", () => {

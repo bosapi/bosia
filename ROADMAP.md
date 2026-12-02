@@ -1,7 +1,7 @@
 # Bosia — Roadmap
 
 > Track what's done, what's next, and where we're headed.
-> Current version: **1.2.15**
+> Current version: **1.2.16**
 
 ---
 
@@ -12,7 +12,7 @@
 - [x] ⚪ Review 2: `prerenderStaticRoutes` drops its `"bun"` default too; the static-site comment and skip log say the target matters.
 - [ ] ⚪ Non-production Workers builds (`NODE_ENV=staging`) upload client `.map` files. Client-only code, but skip `*.map` in the copy if that matters.
 - [ ] ⚪ A `public/dist/` (or `Dist/` on case-insensitive disks) collides with `static/dist/client`; nothing warns. Rare; check it like `checkPrerenderPaths`.
-- [ ] 🟠 Workers + `BASE_PATH`: HTML links `${base}/dist/client/…` but files land at `/dist/client/` in `dist/static`, so based apps 404 their CSS/JS (prerendered ones too, before 1.2.15).
+- [x] 🟠 Workers + `BASE_PATH` (1.2.16): `dist/static` files go under the base (like SvelteKit adapter-cloudflare); the worker gets `BASE_PATH` baked in at build, as it can't read `.env`.
 - [ ] ⚪ Workers serves hashed `/dist/client/*` without `immutable` (Bun has it). Write a `dist/static/_headers` rule for hashed names.
 
 ## bosia 1.2.11 (2026-10-28) — `ALLOWED_HOSTS`

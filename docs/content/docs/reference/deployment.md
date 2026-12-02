@@ -274,6 +274,8 @@ declare module "bosia" {
 
 `.env` files are not deployed. Runtime values come from Cloudflare instead: `vars` in `wrangler.jsonc`, `wrangler secret put` for secrets, and a `.dev.vars` file for local `wrangler dev`. They reach `$env` and `process.env` as usual. Names still come from your `.env*` files, and `STATIC_*` / `PUBLIC_STATIC_*` are still baked in at build time.
 
+`BASE_PATH` is baked in too: set it where `bosia build` runs (`.env.production`, the shell, or a Workers Builds build variable), not in `vars`. The build puts every file in `dist/static/` under it (`dist/static/sso/…`), because Cloudflare serves assets by their full URL. A prerendered home page is then served at `/sso/`: Cloudflare redirects `/sso` there.
+
 Framework variables work the same (`BODY_SIZE_LIMIT`, `CSRF_*`, `CORS_*`, `CACHE_*`). The ones about running a process — `PORT`, `IDLE_TIMEOUT`, `BOSIA_REUSE_PORT` — do nothing on Workers.
 
 ### Bun-only code

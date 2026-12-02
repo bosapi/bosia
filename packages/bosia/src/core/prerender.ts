@@ -987,23 +987,28 @@ export function generateStaticSite(target: RuntimeTarget): void {
 		return;
 	}
 
+	// Cloudflare's asset server matches the full URL, BASE_PATH included, so Workers
+	// files go under it (like SvelteKit's adapter-cloudflare). The Bun server strips
+	// the base before it looks in dist/static, so its files stay at the root.
+	const dest = target === "workers" ? `${OUT_DIR}/static${currentBase()}` : `${OUT_DIR}/static`;
+
 	console.log("\n📦 Generating static site...");
-	mkdirSync(`${OUT_DIR}/static`, { recursive: true });
+	mkdirSync(dest, { recursive: true });
 
 	// 1. Public assets (favicon, etc.) — preserves absolute /... paths
 	if (hasPublic) {
-		cpSync("./public", `${OUT_DIR}/static`, { recursive: true });
+		cpSync("./public", dest, { recursive: true });
 	}
 
 	// 2. HTML files from prerendering (SSG output only)
 	if (hasPrerender) {
-		cpSync(`${OUT_DIR}/prerendered`, `${OUT_DIR}/static`, { recursive: true });
+		cpSync(`${OUT_DIR}/prerendered`, dest, { recursive: true });
 	}
 
 	// 3. Client JS/CSS — preserves /dist/client/... absolute paths used in HTML
 	if (copyClient) {
-		cpSync(`${OUT_DIR}/client`, `${OUT_DIR}/static/dist/client`, { recursive: true });
+		cpSync(`${OUT_DIR}/client`, `${dest}/dist/client`, { recursive: true });
 	}
 
-	console.log(`✅ Static site generated: ${OUT_DIR}/static/`);
+	console.log(`✅ Static site generated: ${dest}/`);
 }

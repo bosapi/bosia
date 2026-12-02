@@ -274,6 +274,8 @@ declare module "bosia" {
 
 File `.env` tidak ikut di-deploy. Nilai runtime datang dari Cloudflare: `vars` di `wrangler.jsonc`, `wrangler secret put` untuk rahasia, dan file `.dev.vars` untuk `wrangler dev` lokal. Nilainya sampai ke `$env` dan `process.env` seperti biasa. Nama variabel tetap berasal dari file `.env*`, dan `STATIC_*` / `PUBLIC_STATIC_*` tetap ditanam saat build.
 
+`BASE_PATH` juga ditanam: set di tempat `bosia build` berjalan (`.env.production`, shell, atau build variable Workers Builds), bukan di `vars`. Build menaruh semua file di `dist/static/` di bawahnya (`dist/static/sso/…`), karena Cloudflare melayani aset berdasarkan URL lengkapnya. Halaman home yang di-prerender lalu dilayani di `/sso/`: Cloudflare me-redirect `/sso` ke sana.
+
 Variabel framework bekerja sama (`BODY_SIZE_LIMIT`, `CSRF_*`, `CORS_*`, `CACHE_*`). Yang berkaitan dengan menjalankan proses — `PORT`, `IDLE_TIMEOUT`, `BOSIA_REUSE_PORT` — tidak berpengaruh di Workers.
 
 ### Kode khusus Bun

@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [0.8.39] - 2026-12-02
+
+### Changed
+
+- Workers docs and Cloudflare skill: set `BASE_PATH` at build time, not in `vars`.
+
 ## [0.8.38] - 2026-12-01
 
 ### Changed
