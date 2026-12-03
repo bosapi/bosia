@@ -81,10 +81,9 @@ export function makeBosiaPlugin(
 			// require.resolve uses the "default" export condition, which is the
 			// server build for "svelte", "svelte/store", "svelte/internal/init-operations"
 			// and others. Browser builds read the "exports" map and prefer "browser".
-			// Flat lookup only: svelte's exports have no wildcards or nested conditions.
 			const appDir = process.cwd();
 			let svelteDir = "";
-			let svelteExports: Record<string, string | Record<string, string>> | null = null;
+			let svelteExports: Record<string, any> | null = null;
 			if (target === "browser") {
 				try {
 					svelteDir = dirname(require.resolve("svelte/package.json", { paths: [appDir] }));
@@ -96,7 +95,8 @@ export function makeBosiaPlugin(
 					if (svelteExports) {
 						const entry = svelteExports["." + args.path.slice("svelte".length)];
 						const file = typeof entry === "string" ? entry : (entry?.browser ?? entry?.default);
-						if (file) return { path: join(svelteDir, file) };
+						// Flat lookup only; wildcards or nested conditions (unused by svelte) fall back below.
+						if (typeof file === "string") return { path: join(svelteDir, file) };
 					}
 					return { path: require.resolve(args.path, { paths: [appDir] }) };
 				} catch {

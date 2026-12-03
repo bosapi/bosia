@@ -11,7 +11,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 ### Fixed
 
 - Apps on Svelte 5.60+ hydrate again, so buttons and links work in the browser.
-- `svelte/store`, `svelte/reactivity` and `svelte/legacy` now use their browser versions in the browser.
+- Svelte stores and reactive helpers now use their browser versions in the browser.
 
 ## [1.2.16] - 2026-12-02
 

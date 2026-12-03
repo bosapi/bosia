@@ -14,6 +14,7 @@ writeFileSync(
 		name: "svelte",
 		exports: {
 			"./package.json": "./package.json",
+			".": { browser: "./src/index-client.js", default: "./src/index-server.js" },
 			"./internal/init-operations": {
 				browser: "./src/internal/init-operations.js",
 				default: "./src/internal/server/init-operations.js",
@@ -21,6 +22,10 @@ writeFileSync(
 		},
 	}),
 );
+for (const file of ["src/index-client.js", "src/index-server.js"]) {
+	mkdirSync(join(svelteDir, "src"), { recursive: true });
+	writeFileSync(join(svelteDir, file), "");
+}
 
 const cwd = process.cwd();
 afterAll(() => {
@@ -28,15 +33,24 @@ afterAll(() => {
 	rmSync(app, { recursive: true, force: true });
 });
 
-test("browser build resolves svelte/internal/init-operations to the non-server file", () => {
+function svelteResolver(target: "browser" | "bun") {
 	process.chdir(app);
 	const resolvers: { filter: RegExp; fn: (args: { path: string }) => any }[] = [];
-	makeBosiaPlugin("browser").setup({
+	makeBosiaPlugin(target).setup({
 		onResolve: (opts: { filter: RegExp }, fn: any) => resolvers.push({ filter: opts.filter, fn }),
 		onLoad: () => {},
 	} as any);
+	return (path: string) => resolvers.find((r) => r.filter.test(path))!.fn({ path }).path;
+}
 
-	const path = "svelte/internal/init-operations";
-	const resolved = resolvers.find((r) => r.filter.test(path))!.fn({ path });
-	expect(resolved.path).toBe(join(svelteDir, "src/internal/init-operations.js"));
+test("browser build resolves svelte entries to their browser files", () => {
+	const resolve = svelteResolver("browser");
+	expect(resolve("svelte")).toBe(join(svelteDir, "src/index-client.js"));
+	expect(resolve("svelte/internal/init-operations")).toBe(
+		join(svelteDir, "src/internal/init-operations.js"),
+	);
+});
+
+test("bun build keeps svelte's server files", () => {
+	expect(svelteResolver("bun")("svelte")).toBe(join(svelteDir, "src/index-server.js"));
 });
