@@ -1,9 +1,14 @@
 # Bosia — Roadmap
 
 > Track what's done, what's next, and where we're headed.
-> Current version: **1.2.16**
+> Current version: **1.2.17**
 
 ---
+
+## bosia 1.2.17 (2026-12-03) — Svelte browser exports
+
+- [x] 🔴 Browser builds resolved every `svelte/*` subpath with the `default` (server) condition; svelte 5.60's empty server `init-operations` broke hydration everywhere. Now reads `exports`, browser > default.
+- [x] 🟠 Same root cause: `svelte/store`, `svelte/reactivity`, `svelte/legacy` shipped their server builds to the browser.
 
 ## bosia 1.2.16 (2026-12-02) — Workers + `BASE_PATH`
 

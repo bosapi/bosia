@@ -78,27 +78,25 @@ export function makeBosiaPlugin(
 			// compiled components resolve "svelte/internal/client" from the app's.
 			// Two different Svelte copies = duplicate runtime state = broken hydration.
 			//
-			// require.resolve uses the "default" export condition, which for
-			// bare "svelte" returns index-server.js. For browser builds we need
-			// index-client.js, so we read the "browser" condition from package.json.
+			// require.resolve uses the "default" export condition, which is the
+			// server build for "svelte", "svelte/store", "svelte/internal/init-operations"
+			// and others. Browser builds read the "exports" map and prefer "browser".
+			// Flat lookup only: svelte's exports have no wildcards or nested conditions.
 			const appDir = process.cwd();
-			let svelteBrowserEntry: string | null = null;
+			let svelteDir = "";
+			let svelteExports: Record<string, string | Record<string, string>> | null = null;
 			if (target === "browser") {
 				try {
-					const svelteDir = dirname(require.resolve("svelte/package.json", { paths: [appDir] }));
-					const pkg = require(join(svelteDir, "package.json"));
-					const dotExport = pkg.exports?.["."];
-					const browserPath = typeof dotExport === "object" ? dotExport.browser : null;
-					if (browserPath) {
-						svelteBrowserEntry = join(svelteDir, browserPath);
-					}
+					svelteDir = dirname(require.resolve("svelte/package.json", { paths: [appDir] }));
+					svelteExports = require(join(svelteDir, "package.json")).exports ?? null;
 				} catch {}
 			}
 			build.onResolve({ filter: /^svelte(\/.*)?$/ }, (args) => {
 				try {
-					// Bare "svelte" in browser build: use the "browser" export condition
-					if (args.path === "svelte" && svelteBrowserEntry) {
-						return { path: svelteBrowserEntry };
+					if (svelteExports) {
+						const entry = svelteExports["." + args.path.slice("svelte".length)];
+						const file = typeof entry === "string" ? entry : (entry?.browser ?? entry?.default);
+						if (file) return { path: join(svelteDir, file) };
 					}
 					return { path: require.resolve(args.path, { paths: [appDir] }) };
 				} catch {
