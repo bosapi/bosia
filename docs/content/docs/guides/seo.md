@@ -14,12 +14,12 @@ bun x bosia@latest feat seo
 
 ## What you get
 
-| Path                                | Purpose                                          |
-| ----------------------------------- | ------------------------------------------------ |
-| `src/features/seo/config.ts`        | One config object: base URL, paths, feed entries |
-| `src/routes/sitemap.xml/+server.ts` | Sitemap built from `publicPaths`                 |
-| `src/routes/robots.txt/+server.ts`  | Allows public paths, blocks `privatePrefixes`    |
-| `src/routes/rss.xml/+server.ts`     | RSS 2.0 feed built from `rssItems`               |
+| Path                                | Purpose                                        |
+| ----------------------------------- | ---------------------------------------------- |
+| `src/features/seo/config.ts`        | One config object: origin, paths, feed entries |
+| `src/routes/sitemap.xml/+server.ts` | Sitemap built from `publicPaths`               |
+| `src/routes/robots.txt/+server.ts`  | Allows public paths, blocks `privatePrefixes`  |
+| `src/routes/rss.xml/+server.ts`     | RSS 2.0 feed built from `rssItems`             |
 
 ## Configure
 
@@ -27,7 +27,7 @@ Edit `src/features/seo/config.ts`:
 
 ```ts
 export const SEO = {
-	baseUrl: process.env.PUBLIC_BASE_URL || "",
+	origin: process.env.PUBLIC_STATIC_SITE_ORIGIN ?? "",
 	title: "My Site",
 	description: "What this site is about.",
 	publicPaths: ["/", "/blog", "/contact"],
@@ -36,13 +36,16 @@ export const SEO = {
 };
 ```
 
-Set `PUBLIC_BASE_URL` (e.g. `https://example.com`) in `.env` so crawlers get your canonical
-origin; when empty, the routes fall back to the request origin. Outside production
+Set `PUBLIC_STATIC_SITE_ORIGIN=https://example.com` in `.env.production` (or your host's env
+settings) and leave it empty in `.env` for dev. When empty, the routes use the request host and a
+production server logs a warning — a proxy or preview host would end up in the sitemap. Outside
+production
 (`NODE_ENV !== "production"`), `robots.txt` disallows everything so staging never gets indexed.
 
-If the app is [mounted under a sub-path](/reference/deployment/#mounting-under-a-sub-path), the
-paths in `config.ts` and the URLs written into `sitemap.xml` / `robots.txt` need the prefix —
-`import { base } from "bosia"` and write `` `${base}/blog` ``. `base` is `""` at the origin root.
+Write paths in `config.ts` app-relative (`/blog`; `${base}/blog` still works). If the app is
+[mounted under a sub-path](/reference/deployment/#mounting-under-a-sub-path), the routes add the
+prefix for you. Crawlers only read `robots.txt` at the host root, so under a sub-path copy its
+rules into the root site's `robots.txt`.
 
 ## Feeding the RSS feed
 

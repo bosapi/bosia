@@ -6,6 +6,20 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [0.8.40] - 2026-12-06
+
+### Fixed
+
+- SEO feature reads `PUBLIC_STATIC_SITE_ORIGIN` for sitemap/robots/RSS links.
+- SEO feature and SEO skill add the sub-path (`BASE_PATH`) to every absolute URL they build.
+- SEO feature no longer breaks builds without a `.env` file; empty origin warns in production.
+- SEO skill hreflang and breadcrumb examples no longer repeat the sub-path twice.
+- SEO skill keeps full `ogImage` URLs (e.g. from a CDN) as they are.
+
+### Changed
+
+- SEO skill drops outdated notes on how page head tags are rendered.
+
 ## [0.8.39] - 2026-12-02
 
 ### Changed

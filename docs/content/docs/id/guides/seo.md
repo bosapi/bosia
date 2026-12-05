@@ -17,7 +17,7 @@ bun x bosia@latest feat seo
 
 | Path                                | Fungsi                                               |
 | ----------------------------------- | ---------------------------------------------------- |
-| `src/features/seo/config.ts`        | Satu objek konfigurasi: base URL, path, entri feed   |
+| `src/features/seo/config.ts`        | Satu objek konfigurasi: origin, path, entri feed     |
 | `src/routes/sitemap.xml/+server.ts` | Sitemap dibangun dari `publicPaths`                  |
 | `src/routes/robots.txt/+server.ts`  | Mengizinkan path publik, memblokir `privatePrefixes` |
 | `src/routes/rss.xml/+server.ts`     | Feed RSS 2.0 dibangun dari `rssItems`                |
@@ -28,7 +28,7 @@ Edit `src/features/seo/config.ts`:
 
 ```ts
 export const SEO = {
-	baseUrl: process.env.PUBLIC_BASE_URL || "",
+	origin: process.env.PUBLIC_STATIC_SITE_ORIGIN ?? "",
 	title: "My Site",
 	description: "What this site is about.",
 	publicPaths: ["/", "/blog", "/contact"],
@@ -37,14 +37,17 @@ export const SEO = {
 };
 ```
 
-Set `PUBLIC_BASE_URL` (mis. `https://example.com`) di `.env` agar crawler mendapat origin
-kanonismu; saat kosong, route memakai origin request. Di luar production
+Set `PUBLIC_STATIC_SITE_ORIGIN=https://example.com` di `.env.production` (atau pengaturan env
+host-mu) dan biarkan kosong di `.env` untuk dev. Saat kosong, route memakai host request dan
+server production mencatat peringatan — host proxy atau preview bisa masuk ke sitemap. Di luar
+production
 (`NODE_ENV !== "production"`), `robots.txt` melarang semuanya sehingga staging tidak pernah
 terindeks.
 
-Jika aplikasi [dipasang di sub-path](/id/reference/deployment/#memasang-di-sub-path), path di
-`config.ts` dan URL yang ditulis ke `sitemap.xml` / `robots.txt` perlu prefix —
-`import { base } from "bosia"` lalu tulis `` `${base}/blog` ``. `base` bernilai `""` di akar origin.
+Tulis path di `config.ts` relatif ke aplikasi (`/blog`; `${base}/blog` tetap jalan). Jika aplikasi
+[dipasang di sub-path](/id/reference/deployment/#memasang-di-sub-path), route menambahkan
+prefix-nya sendiri. Crawler hanya membaca `robots.txt` di akar host, jadi di sub-path salin
+aturannya ke `robots.txt` situs akar.
 
 ## Mengisi feed RSS
 

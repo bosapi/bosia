@@ -1,5 +1,5 @@
 import type { RequestEvent } from "bosia";
-import { SEO, siteOrigin } from "../../features/seo/config";
+import { SEO, appPath, siteUrl } from "../../features/seo/config";
 
 export function GET({ request }: RequestEvent) {
 	// block everything outside production so staging never gets indexed
@@ -7,10 +7,10 @@ export function GET({ request }: RequestEvent) {
 	const body = isProd
 		? [
 				"User-agent: *",
-				...SEO.privatePrefixes.map((p) => `Disallow: ${p}`),
-				"Allow: /",
+				...SEO.privatePrefixes.map((p) => `Disallow: ${appPath(p)}`),
+				`Allow: ${appPath("/")}`,
 				"",
-				`Sitemap: ${siteOrigin(request)}/sitemap.xml`,
+				`Sitemap: ${siteUrl(request, "/sitemap.xml")}`,
 			].join("\n")
 		: "User-agent: *\nDisallow: /";
 

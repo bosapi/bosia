@@ -52,7 +52,7 @@
 ### Crawler files (7)
 
 - [ ] `src/routes/robots.txt/+server.ts` exists (or static `public/robots.txt`).
-- [ ] `robots.txt` lists `Sitemap:` line pointing to `${PUBLIC_STATIC_SITE_ORIGIN}/sitemap.xml`.
+- [ ] `robots.txt` lists `Sitemap:` line pointing to `${PUBLIC_STATIC_SITE_ORIGIN}${base}/sitemap.xml`.
 - [ ] Every private route prefix appears under `Disallow:` in `robots.txt`.
 - [ ] `src/routes/sitemap.xml/+server.ts` exists (or static `public/sitemap.xml`).
 - [ ] `sitemap.xml` lists ONLY public routes; no private deep links.

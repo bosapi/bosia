@@ -24,5 +24,5 @@
 		}
 	],
 	"npmDeps": {},
-	"envVars": { "PUBLIC_BASE_URL": "" }
+	"envVars": { "PUBLIC_STATIC_SITE_ORIGIN": "" }
 }

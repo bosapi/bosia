@@ -24,7 +24,7 @@ export const SITE = {
 ## 1. `src/lib/seo/metadata.ts` — the per-route builder
 
 ```ts
-import type { Metadata } from "bosia";
+import { base, type Metadata } from "bosia";
 import { SITE } from "./site.ts";
 
 type PageMetaArgs = {
@@ -46,8 +46,9 @@ export function buildPageMeta({
 }: PageMetaArgs): Metadata {
 	const fullTitle = title ? `${title} · ${SITE.name}` : `${SITE.name} — ${SITE.tagline}`;
 	const desc = description ?? SITE.description;
-	const url = `${SITE.origin}${path}`;
-	const image = `${SITE.origin}${ogImage ?? SITE.ogImage}`;
+	const url = `${SITE.origin}${base}${path}`;
+	const img = ogImage ?? SITE.ogImage;
+	const image = img.startsWith("http") ? img : `${SITE.origin}${base}${img}`; // CDN URLs pass through
 
 	const meta: NonNullable<Metadata["meta"]> = [
 		{ property: "og:site_name", content: SITE.name },
@@ -84,6 +85,7 @@ export function buildPageMeta({
 ```svelte
 <script lang="ts">
 	import "../app.css";
+	import { base } from "bosia";
 	import { SITE } from "$lib/seo/site.ts";
 	import { jsonLd } from "$lib/seo/jsonld.ts";
 	import type { Snippet } from "svelte";
@@ -94,15 +96,15 @@ export function buildPageMeta({
 		"@context": "https://schema.org",
 		"@type": "Organization",
 		name: SITE.name,
-		url: SITE.origin,
-		logo: `${SITE.origin}/logo-mark.svg`,
+		url: `${SITE.origin}${base}`,
+		logo: `${SITE.origin}${base}/logo-mark.svg`,
 		description: SITE.description,
 	});
 	const siteLd = jsonLd({
 		"@context": "https://schema.org",
 		"@type": "WebSite",
 		name: SITE.name,
-		url: SITE.origin,
+		url: `${SITE.origin}${base}`,
 		inLanguage: SITE.lang,
 	});
 </script>
@@ -246,11 +248,13 @@ export async function load({ params, metadata }: LoadEvent) {
 
 ```svelte
 <script lang="ts">
+	import { base } from "bosia";
 	import { page } from "bosia/client";
 	import { jsonLd } from "$lib/seo/jsonld";
 	import { SITE } from "$lib/seo/site.ts";
 
-	const crumbs = $derived(page.url.pathname.split("/").filter(Boolean));
+	// page.url.pathname already includes BASE_PATH — strip it so the base isn't a crumb
+	const crumbs = $derived(page.url.pathname.slice(base.length).split("/").filter(Boolean));
 	const crumbLd = $derived(
 		jsonLd({
 			"@context": "https://schema.org",
@@ -259,7 +263,7 @@ export async function load({ params, metadata }: LoadEvent) {
 				"@type": "ListItem",
 				position: i + 1,
 				name: slug,
-				item: `${SITE.origin}/${crumbs.slice(0, i + 1).join("/")}`,
+				item: `${SITE.origin}${base}/${crumbs.slice(0, i + 1).join("/")}`,
 			})),
 		}),
 	);
@@ -302,7 +306,7 @@ export async function load({ params, metadata }: LoadEvent) {
 ## 7. `src/routes/robots.txt/+server.ts`
 
 ```ts
-import type { RequestEvent } from "bosia";
+import { base, type RequestEvent } from "bosia";
 import { SITE } from "$lib/seo/site.ts";
 
 // Route groups like (private) are stripped from URLs — list the REAL prefixes.
@@ -317,10 +321,10 @@ export function GET(_event: RequestEvent) {
 	const body = isProd
 		? [
 				"User-agent: *",
-				...PRIVATE_PREFIXES.map((p) => `Disallow: ${p}`),
-				"Allow: /",
+				...PRIVATE_PREFIXES.map((p) => `Disallow: ${base}${p}`),
+				`Allow: ${base}/`,
 				"",
-				`Sitemap: ${SITE.origin}/sitemap.xml`,
+				`Sitemap: ${SITE.origin}${base}/sitemap.xml`,
 			].join("\n")
 		: "User-agent: *\nDisallow: /\n";
 
@@ -333,7 +337,7 @@ export function GET(_event: RequestEvent) {
 ## 8. `src/routes/sitemap.xml/+server.ts`
 
 ```ts
-import type { RequestEvent } from "bosia";
+import { base, type RequestEvent } from "bosia";
 import { SITE } from "$lib/seo/site.ts";
 
 const PUBLIC_PATHS = ["/", "/login", "/register"] as const;
@@ -344,7 +348,7 @@ export function GET(_event: RequestEvent) {
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
 ${PUBLIC_PATHS.map(
 	(p) =>
-		`  <url><loc>${SITE.origin}${p}</loc><lastmod>${now}</lastmod><changefreq>monthly</changefreq></url>`,
+		`  <url><loc>${SITE.origin}${base}${p}</loc><lastmod>${now}</lastmod><changefreq>monthly</changefreq></url>`,
 ).join("\n")}
 </urlset>`;
 
@@ -370,7 +374,7 @@ In `.env.production`, point `PUBLIC_STATIC_SITE_ORIGIN` at the canonical hostnam
 	<link
 		rel="alternate"
 		hreflang={loc.code}
-		href={`${SITE.origin}/${loc.prefix}${page.url.pathname}`}
+		href={`${SITE.origin}${base}/${loc.prefix}${page.url.pathname.slice(base.length)}`}
 	/>
 {/each}
 <link rel="alternate" hreflang="x-default" href={`${SITE.origin}${page.url.pathname}`} />

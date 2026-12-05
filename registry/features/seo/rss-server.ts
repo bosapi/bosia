@@ -1,5 +1,5 @@
 import type { RequestEvent } from "bosia";
-import { SEO, siteOrigin } from "../../features/seo/config";
+import { SEO, siteUrl } from "../../features/seo/config";
 
 function escapeXml(s: string): string {
 	return s
@@ -10,10 +10,9 @@ function escapeXml(s: string): string {
 }
 
 export function GET({ request }: RequestEvent) {
-	const origin = siteOrigin(request);
 	const items = SEO.rssItems
 		.map((item) => {
-			const link = item.link.startsWith("http") ? item.link : `${origin}${item.link}`;
+			const link = item.link.startsWith("http") ? item.link : siteUrl(request, item.link);
 			return [
 				"    <item>",
 				`      <title>${escapeXml(item.title)}</title>`,
@@ -32,7 +31,7 @@ export function GET({ request }: RequestEvent) {
 <rss version="2.0">
   <channel>
     <title>${escapeXml(SEO.title)}</title>
-    <link>${escapeXml(origin)}</link>
+    <link>${escapeXml(siteUrl(request, "/"))}</link>
     <description>${escapeXml(SEO.description)}</description>
 ${items}
   </channel>

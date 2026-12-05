@@ -42,7 +42,7 @@ bosia:
       - "public/og-image.png"
       - "public/apple-touch-icon.png"
       - "public/site.webmanifest"
-  stack: [svelte-5-runes, sveltekit]
+  stack: [svelte-5-runes]
 ---
 
 # bosia-seo
@@ -63,7 +63,7 @@ Production-standard SEO and link-preview hygiene for a Bosia app:
 - Environment-gated `noindex` for staging/preview, emitted from `metadata()` so crawlers actually see it.
 
 Shortcut for the route plumbing: `bun x bosia@latest feat seo` installs ready-made
-`/sitemap.xml`, `/robots.txt` and `/rss.xml` routes fed by one `src/features/seo/config.ts`
+`/sitemap.xml`, `/robots.txt` and `/rss.xml` routes fed by one `src/features/seo/config.ts` (reads `PUBLIC_STATIC_SITE_ORIGIN`, adds `base`; falls back to the request host only when it is unset)
 (see the [SEO routes guide](https://bosia.dev/guides/seo)) — then this skill covers the meta/OG/JSON-LD layers
 on top.
 
@@ -131,7 +131,7 @@ Pull these — do not invent:
 
 In Bosia there are **two different head channels with different visibility**:
 
-1. **`metadata()`** exported from `+page.server.ts` → bosia renders its return as **raw `<head>` tags during SSR** (`renderer.ts` → `buildMetadataChunk`) and rebuilds the whole `<head>` from it on client nav (`App.svelte`). This is what non-JS crawlers and share scrapers actually read.
+1. **`metadata()`** exported from `+page.server.ts` → bosia renders its return as **raw `<head>` tags during SSR** (`html.ts` → `buildMetadataChunk`) and rebuilds the whole `<head>` from it on client nav (`App.svelte`). This is what non-JS crawlers and share scrapers actually read.
 2. **`<svelte:head>`** in a `+layout.svelte` / `+page.svelte` → its SSR output is written into the **raw `<head>`** too (after `metadata()` tags), so non-JS scrapers see JSON-LD and icons. Older bosia versions injected it with a script, which scrapers never saw. But Svelte, not the router, manages it on navigation: a layout's stays mounted, and a `<svelte:head><title>` overrides `document.title` (below).
 
 Therefore every **share-critical** tag — `<title>`, `description`, `canonical`, all `og:*`, all `twitter:*`, per-page `robots` — must come from `metadata()`. The root layout `<svelte:head>` keeps only browser/PWA chrome (`theme-color`, `apple-*`, manifest, favicon) and JSON-LD.
@@ -143,7 +143,7 @@ A route with no title anywhere ships `<title>Bosia App</title>` (last in `<head>
 Three Bosia facts that rule out the old "site-wide meta in the layout + per-page `data.seo`" pattern:
 
 - **Layouts never receive a child page's data.** `App.svelte` renders each layout with `data = layoutData[index]` — its OWN depth only. A page `load()` returning `{ seo }` never reaches the root layout. (`$page.data` doesn't exist in Bosia either — `page` exposes only `url` + deprecated `params`.)
-- **`page.url` is real during SSR as of 0.9.4** — pathname, query and origin all reflect the request (before that it was stubbed to `http://localhost/`). It is still the wrong source for a canonical: `page.url.origin` is the incoming request host (see R2), and on a **prerendered** page it is the build-time prerender server's origin — `http://localhost:<port>`. Build canonicals from `SITE.origin` + `url.pathname` in `metadata()`, never from `page.url`.
+- **`page.url` is real during SSR as of 0.9.4** — pathname, query and origin all reflect the request (before that it was stubbed to `http://localhost/`). It is still the wrong source for a canonical: `page.url.origin` is the incoming request host (see R2), and on a **prerendered** page it is the build-time prerender server's origin — `http://localhost:<port>`. Build canonicals from `SITE.origin` + `base` + `url.pathname` in `metadata()`, never from `page.url` (whose pathname already includes the base).
 - **A layout's `<svelte:head>` stays mounted across navigation.** A page's `<svelte:head>` is swapped on client nav, but the layout's isn't, and the layout can't see the page's data (above) — so per-page share tags put there go stale.
 
 `metadata()` runs on every server render of the route: GET, and the re-render that follows a plain (non-`enhance`) `<form method="POST">` submit. A route with form actions keeps its title, OG tags, `lang` and `metadata().data` after a submit — nothing extra to wire. (Before 0.9.2 the POST path skipped `metadata()` entirely; if you are on an older bosia, that is the bug, not your code.)
@@ -172,7 +172,7 @@ export const SITE = {
 
 ```ts
 // src/lib/seo/metadata.ts — builds the bosia Metadata object
-import type { Metadata } from "bosia";
+import { base, type Metadata } from "bosia";
 import { SITE } from "./site.ts";
 
 type PageMetaArgs = {
@@ -194,8 +194,9 @@ export function buildPageMeta({
 }: PageMetaArgs): Metadata {
 	const fullTitle = title ? `${title} · ${SITE.name}` : `${SITE.name} — ${SITE.tagline}`;
 	const desc = description ?? SITE.description;
-	const url = `${SITE.origin}${path}`;
-	const image = `${SITE.origin}${ogImage ?? SITE.ogImage}`;
+	const url = `${SITE.origin}${base}${path}`;
+	const img = ogImage ?? SITE.ogImage;
+	const image = img.startsWith("http") ? img : `${SITE.origin}${base}${img}`; // CDN URLs pass through
 
 	const meta: NonNullable<Metadata["meta"]> = [
 		{ property: "og:site_name", content: SITE.name },
@@ -250,6 +251,7 @@ export function metadata({ url }: MetadataEvent) {
 <!-- src/routes/+layout.svelte -->
 <script lang="ts">
 	import "../app.css";
+	import { base } from "bosia";
 	import { SITE } from "$lib/seo/site.ts";
 	import { jsonLd } from "$lib/seo/jsonld.ts";
 
@@ -259,15 +261,15 @@ export function metadata({ url }: MetadataEvent) {
 		"@context": "https://schema.org",
 		"@type": "Organization",
 		name: SITE.name,
-		url: SITE.origin,
-		logo: `${SITE.origin}/logo-mark.svg`,
+		url: `${SITE.origin}${base}`,
+		logo: `${SITE.origin}${base}/logo-mark.svg`,
 		description: SITE.description,
 	});
 	const siteLd = jsonLd({
 		"@context": "https://schema.org",
 		"@type": "WebSite",
 		name: SITE.name,
-		url: SITE.origin,
+		url: `${SITE.origin}${base}`,
 		inLanguage: SITE.lang,
 	});
 </script>
@@ -294,7 +296,7 @@ Per-page JSON-LD (Tier 3) still goes in that page's `<svelte:head>` (Googlebot r
 
 ### R2 — Canonical URLs come from `PUBLIC_STATIC_SITE_ORIGIN`, not the request host
 
-The request host (`event.url.origin` in a loader, `page.url.origin` in a component) reflects the **incoming request host**. In production behind a reverse proxy with multiple hostnames (apex, staging, preview deploy), this leaks the wrong canonical to Google and splits your link equity. Always pin canonical + `og:url` to a build-time origin constant — `SITE.origin` from `$env` (above). `metadata()` builds the absolute URL as `${SITE.origin}${url.pathname}`: real pathname from the event, fixed host from env.
+The request host (`event.url.origin` in a loader, `page.url.origin` in a component) reflects the **incoming request host**. In production behind a reverse proxy with multiple hostnames (apex, staging, preview deploy), this leaks the wrong canonical to Google and splits your link equity. Always pin canonical + `og:url` to a build-time origin constant — `SITE.origin` from `$env` (above). `metadata()` builds the absolute URL as `${SITE.origin}${base}${url.pathname}`: real pathname from the event, fixed host from env, base per below.
 
 **Under `BASE_PATH`, add `base`.** When the app is mounted under a sub-path, `url.pathname` is app-space — the prefix has already been stripped — so `${SITE.origin}${url.pathname}` emits a canonical that points outside the app. Build it as `` `${SITE.origin}${base}${url.pathname}` `` with `import { base } from "bosia"`; `base` is `""` at the origin root, so it costs nothing to always write. The same applies to absolute `og:image` / `og:url` and to any URL you emit into `robots.txt`, `sitemap.xml` or JSON-LD.
 
@@ -315,7 +317,7 @@ Static files in `public/` work but hardcode the origin. Prefer server routes so 
 
 ```ts
 // src/routes/robots.txt/+server.ts
-import type { RequestEvent } from "bosia";
+import { base, type RequestEvent } from "bosia";
 import { SITE } from "$lib/seo/site.ts";
 
 // Route groups like (private) are stripped from URLs — list the REAL prefixes.
@@ -330,10 +332,10 @@ export function GET(_event: RequestEvent) {
 	const body = isProd
 		? [
 				"User-agent: *",
-				...PRIVATE_PREFIXES.map((p) => `Disallow: ${p}`),
-				"Allow: /",
+				...PRIVATE_PREFIXES.map((p) => `Disallow: ${base}${p}`),
+				`Allow: ${base}/`,
 				"",
-				`Sitemap: ${SITE.origin}/sitemap.xml`,
+				`Sitemap: ${SITE.origin}${base}/sitemap.xml`,
 			].join("\n")
 		: "User-agent: *\nDisallow: /\n";
 
@@ -345,7 +347,7 @@ export function GET(_event: RequestEvent) {
 
 ```ts
 // src/routes/sitemap.xml/+server.ts
-import type { RequestEvent } from "bosia";
+import { base, type RequestEvent } from "bosia";
 import { SITE } from "$lib/seo/site.ts";
 
 const PUBLIC_PATHS = ["/", "/login", "/register"] as const;
@@ -356,7 +358,7 @@ export function GET(_event: RequestEvent) {
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
 ${PUBLIC_PATHS.map(
 	(p) =>
-		`  <url><loc>${SITE.origin}${p}</loc><lastmod>${now}</lastmod><changefreq>monthly</changefreq></url>`,
+		`  <url><loc>${SITE.origin}${base}${p}</loc><lastmod>${now}</lastmod><changefreq>monthly</changefreq></url>`,
 ).join("\n")}
 </urlset>`;
 
@@ -409,7 +411,7 @@ The 512×512 maskable icon enables Android adaptive icons; rasterize from the br
 - **Size**: ≤ 300KB. Facebook silently drops images > 5MB but slows preview render long before that.
 - **Format**: PNG for crisp text, JPG for photographic. Avoid WebP (still spotty in legacy crawlers).
 - **Content**: brand mark + tagline. Same locale as BRIEF.md `language`. Test at thumbnail size — text must read at ~300px wide.
-- **URL**: must be absolute (`https://...`), not relative. The pattern above (`${SITE.origin}${path}`) is correct.
+- **URL**: must be absolute (`https://...`), not relative. The pattern above (`${SITE.origin}${base}${path}`) is correct.
 - **Dynamic per-page OG** (Tier 3): expose `src/routes/og/[slug]/+server.ts` returning a generated PNG via Satori/Resvg or a server-side canvas lib. Out of scope for Tier 1.
 
 ### R6 — JSON-LD `Organization` + `WebSite` at layout, page-specific schemas on leaves
@@ -433,15 +435,15 @@ Layout block (see the full layout in R1) reads `SITE` from `$lib/seo/site.ts`:
 		"@context": "https://schema.org",
 		"@type": "Organization",
 		name: SITE.name,
-		url: SITE.origin,
-		logo: `${SITE.origin}/logo-mark.svg`,
+		url: `${SITE.origin}${base}`,
+		logo: `${SITE.origin}${base}/logo-mark.svg`,
 	})}</script>`}
 
 	{@html `<script type="application/ld+json">${jsonLd({
 		"@context": "https://schema.org",
 		"@type": "WebSite",
 		name: SITE.name,
-		url: SITE.origin,
+		url: `${SITE.origin}${base}`,
 	})}</script>`}
 </svelte:head>
 ```
@@ -455,8 +457,15 @@ Per-page (Tier 3) examples — Article, Product, FAQPage, BreadcrumbList — liv
 When BRIEF.md `Identity → Language` lists a single locale (most Bosia apps), skip `hreflang` — adding it with a single locale confuses Google. When multi-locale:
 
 ```svelte
-<link rel="alternate" hreflang="id" href={`${SITE.origin}/id${page.url.pathname}`} />
-<link rel="alternate" hreflang="en" href={`${SITE.origin}/en${page.url.pathname}`} />
+<script lang="ts">
+	import { base } from "bosia";
+	import { page } from "bosia/client";
+	// page.url.pathname already includes BASE_PATH — strip it before adding the locale prefix
+	const appPath = $derived(page.url.pathname.slice(base.length) || "/");
+</script>
+
+<link rel="alternate" hreflang="id" href={`${SITE.origin}${base}/id${appPath}`} />
+<link rel="alternate" hreflang="en" href={`${SITE.origin}${base}/en${appPath}`} />
 <link rel="alternate" hreflang="x-default" href={`${SITE.origin}${page.url.pathname}`} />
 ```
 

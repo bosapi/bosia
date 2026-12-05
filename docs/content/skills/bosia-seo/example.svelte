@@ -1,16 +1,17 @@
 <!--
   Example: root +layout.svelte for a Bosia app (Komba-style).
 
-  In Bosia the layout `<svelte:head>` is injected by a client-side hydration
-  script (html.ts), so non-JS share scrapers never see it. Share-critical meta
+  The layout `<svelte:head>` is SSR'd into the raw <head>, but it stays mounted
+  across client nav and can't see page data. Share-critical meta
   (title/description/canonical/OG/Twitter/robots) therefore lives in each route's
   metadata() in +page.server.ts — see metadata.ts / +page.server.ts below.
 
-  This layout holds ONLY browser/PWA chrome + JSON-LD (Googlebot renders JS).
+  This layout holds ONLY browser/PWA chrome + JSON-LD.
 -->
 
 <script lang="ts">
 	import "../app.css";
+	import { base } from "bosia";
 	import { SITE } from "$lib/seo/site.ts";
 	import { jsonLd } from "$lib/seo/jsonld.ts";
 	import type { Snippet } from "svelte";
@@ -21,8 +22,8 @@
 		"@context": "https://schema.org",
 		"@type": "Organization",
 		name: SITE.name,
-		url: SITE.origin,
-		logo: `${SITE.origin}/logo-mark.svg`,
+		url: `${SITE.origin}${base}`,
+		logo: `${SITE.origin}${base}/logo-mark.svg`,
 		description: SITE.description,
 	});
 
@@ -30,7 +31,7 @@
 		"@context": "https://schema.org",
 		"@type": "WebSite",
 		name: SITE.name,
-		url: SITE.origin,
+		url: `${SITE.origin}${base}`,
 		inLanguage: SITE.lang,
 	});
 </script>

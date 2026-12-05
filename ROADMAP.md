@@ -5,6 +5,14 @@
 
 ---
 
+## docs 0.8.40 (2026-12-06) — `bosia-seo` skill + `feat seo` agree
+
+- [x] 🟠 `feat seo` used `PUBLIC_BASE_URL` with a request-host fallback, against skill R2. Now `PUBLIC_STATIC_SITE_ORIGIN` + `base` in every sitemap/robots/RSS URL.
+- [x] 🟡 `bosia-seo` broke its own R2: `buildPageMeta`, JSON-LD, hreflang, robots/sitemap examples skipped `base`. Fixed; stale `renderer.ts`/`sveltekit`/head-script refs too.
+- [ ] ⚪ Shop/store `.env.example` and `feat file-upload` still list `PUBLIC_BASE_URL`, which no code reads now. Drop it.
+- [x] 🟠 Review: skill hreflang/breadcrumb doubled the base (`page.url.pathname` has it); feat wrote localhost to `.env` and broke `.env`-less builds via `$env`. Now `process.env`, empty → request host + warning.
+- [x] 🟡 Review: `appPath()` skips paths already prefixed (old guide wrote `${base}/blog`); absolute `ogImage` passes through; R2 prose and guides say `.env.production`.
+
 ## bosia 1.2.17 (2026-12-03) — Svelte browser exports
 
 - [x] 🔴 Browser builds resolved every `svelte/*` subpath with the `default` (server) condition; svelte 5.60's empty server `init-operations` broke hydration everywhere. Now reads `exports`, browser > default.
