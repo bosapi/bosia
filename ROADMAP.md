@@ -16,6 +16,8 @@
 - [ ] ⚪ Shop/store `.env.example` still list `PUBLIC_BASE_URL`, which no code reads now. Drop it (framework change).
 - [x] 🟠 Review 2: `process.env` misses `PUBLIC_STATIC_*` on Workers; back to `$env` (+ name in `.env.example`). Localhost origin warns in prod.
 - [x] 🟠 Review 3: loopback origin in prod → request host (was warn-only); `PUBLIC_BASE_URL` fallback dropped (dead on Workers); `appPath` adds a missing leading `/`.
+- [x] 🟡 Review 10: skill dev-host warning dropped (narrow, browser-side, kept the origin); skill warns server-only on a non-URL origin; guide: delete old `baseUrl`/`siteOrigin()`.
+- [x] 🟡 Review 9: `config.ts` is `skip-if-exists` (`-y` overwrote it); warning names a leftover `PUBLIC_BASE_URL` (dev too); guide notes the `appPath` base-name catch.
 - [x] 🟠 Review 8: helpers moved to `url.ts` (replaced on re-install); `config.ts` is data only, so old configs work with new routes. `siteUrl` passes any `scheme:` link, `//host` gets the protocol.
 - [x] 🟡 Review 8: skill origin uses `toOrigin` (no `"null"`, no `URL.canParse`) + prod warning; dev-host check adds LAN IPs, strict `127.x`; origin path warns; env key match stays on one line.
 - [x] 🟠 Review 7: skill `SITE.origin` no longer throws on an empty value (feat writes it empty); sitemap `<loc>` XML-escaped; loopback adds `127.*`, `*.localhost`, `lvh.me`.

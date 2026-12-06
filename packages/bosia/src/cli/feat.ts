@@ -508,7 +508,7 @@ function blockDelim(ext: string): { start: string; end: string } {
 	return { start: "//", end: "" };
 }
 
-/** `KEY=value` lines for the entries `.env` doesn't set yet. `KEY = v` counts as
+/** `KEY=value` lines for the entries an env file (`.env`, `.env.example`) doesn't set yet. `KEY = v` counts as
  *  set (env.ts parses it); a commented-out `# KEY=` (the default template
  *  documents CACHE_KEYS that way) doesn't. */
 export function missingEnvLines(existing: string, entries: [string, string][]): string[] {

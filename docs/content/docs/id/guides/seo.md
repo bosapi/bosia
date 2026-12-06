@@ -44,12 +44,15 @@ menambahkan namanya ke `.env.example` (bosia 1.2.18+), yang dibutuhkan clone bar
 `url.ts` hanya menyimpan scheme + host (path diabaikan dengan peringatan — pakai `BASE_PATH`). Saat
 kosong, bukan URL, atau host dev (localhost, `lvh.me`, IP LAN) di production, route memakai host
 request dan server mencatat peringatan. Dipasang sebelum docs 0.8.40? `PUBLIC_BASE_URL` lama tidak dibaca lagi — ganti namanya. Install ulang
-mempertahankan `config.ts`-mu: jawab tidak saat ditanya untuk menggantinya.
+mempertahankan `config.ts`-mu (hanya ditulis kalau belum ada); di file dari sebelum 0.8.40, hapus
+field `baseUrl` dan `siteOrigin()` yang sudah tidak dipakai.
 Di luar production
 (`NODE_ENV !== "production"`), `robots.txt` melarang semuanya sehingga staging tidak pernah
 terindeks.
 
-Tulis path di `config.ts` relatif ke aplikasi (`/blog`; `${base}/blog` tetap jalan). Jika aplikasi
+Tulis path di `config.ts` relatif ke aplikasi (`/blog`; `${base}/blog` tetap jalan). Satu catatan: path
+yang diawali base itu sendiri (route `/blog` di `BASE_PATH=/blog`) dianggap sudah ber-prefix, jadi
+tulis sebagai `${base}/blog`. Jika aplikasi
 [dipasang di sub-path](/id/reference/deployment/#memasang-di-sub-path), route menambahkan
 prefix-nya sendiri. Crawler hanya membaca `robots.txt` di akar host, jadi di sub-path salin
 aturannya ke `robots.txt` situs akar.

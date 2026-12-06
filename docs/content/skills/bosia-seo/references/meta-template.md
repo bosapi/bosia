@@ -20,7 +20,8 @@ function toOrigin(value: string): string {
 }
 
 const origin = toOrigin(PUBLIC_STATIC_SITE_ORIGIN);
-if (!origin && process.env.NODE_ENV === "production") {
+// server only: SITE is imported by client components too
+if (!origin && process.env.NODE_ENV === "production" && typeof window === "undefined") {
 	console.warn(
 		`seo: PUBLIC_STATIC_SITE_ORIGIN "${PUBLIC_STATIC_SITE_ORIGIN}" is not a URL — canonical/og URLs ship relative`,
 	);

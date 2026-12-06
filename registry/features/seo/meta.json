@@ -8,7 +8,8 @@
 	"files": [
 		{
 			"src": "seo-config.ts",
-			"target": "src/features/seo/config.ts"
+			"target": "src/features/seo/config.ts",
+			"strategy": "skip-if-exists"
 		},
 		{
 			"src": "seo-url.ts",

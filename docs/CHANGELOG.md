@@ -27,7 +27,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - SEO skill no longer crashes the app when the site address is left empty.
 - SEO feature also warns about `127.*`, `*.localhost` and `lvh.me` addresses in production.
 - SEO feed, sitemap and robots keep links like `mailto:` or `https://` as they are.
-- SEO feature keeps your `config.ts` on re-install; its helpers now live in `url.ts`.
+- SEO feature keeps your `config.ts` on re-install, even with `-y`; helpers now live in `url.ts`.
+- SEO feature warns about a leftover `PUBLIC_BASE_URL`, in dev too.
+- SEO skill warning shows only on the server, not in visitors' browsers.
 - SEO feature warns when the site address has a path, or is a LAN address in production.
 - SEO skill no longer turns an address without `https://` into `null`.
 

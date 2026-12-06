@@ -38,6 +38,9 @@ function isDevHost(origin: string): boolean {
 // falls back to the request origin.
 const parsed = toOrigin(PUBLIC_STATIC_SITE_ORIGIN);
 const fixedOrigin = parsed && !(isProd && isDevHost(parsed)) ? parsed : "";
+if (process.env.PUBLIC_BASE_URL && !parsed) {
+	console.warn("seo: PUBLIC_BASE_URL is no longer read — rename it to PUBLIC_STATIC_SITE_ORIGIN");
+}
 if (isProd && !fixedOrigin) {
 	// the raw value: a typo like "example.com" (no scheme) parses to ""
 	console.warn(

@@ -43,11 +43,14 @@ adds the name to `.env.example` (bosia 1.2.18+), which a fresh clone needs to bu
 `url.ts` keeps scheme + host only (a path is ignored with a warning — use `BASE_PATH`). When empty,
 not a URL, or a dev host (localhost, `lvh.me`, LAN IP) in production, the routes use the request
 host and the server logs a warning. Installed before docs 0.8.40? The old `PUBLIC_BASE_URL` is no longer read — rename it. Re-installing
-keeps your `config.ts`: answer no when asked to replace it.
+keeps your `config.ts` (it is only written when missing); in one from before 0.8.40, delete the
+unused `baseUrl` field and `siteOrigin()`.
 Outside production
 (`NODE_ENV !== "production"`), `robots.txt` disallows everything so staging never gets indexed.
 
-Write paths in `config.ts` app-relative (`/blog`; `${base}/blog` still works). If the app is
+Write paths in `config.ts` app-relative (`/blog`; `${base}/blog` still works). One catch: a path
+that starts with the base itself (route `/blog` under `BASE_PATH=/blog`) reads as already prefixed,
+so write it as `${base}/blog`. If the app is
 [mounted under a sub-path](/reference/deployment/#mounting-under-a-sub-path), the routes add the
 prefix for you. Crawlers only read `robots.txt` at the host root, so under a sub-path copy its
 rules into the root site's `robots.txt`.
