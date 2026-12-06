@@ -55,7 +55,7 @@ interface FeatureMeta {
 	npmDeps: Record<string, string>;
 	npmDevDeps?: Record<string, string>;
 	scripts?: Record<string, string>; // package.json scripts to add
-	envVars?: Record<string, string>; // env vars to append to .env if missing
+	envVars?: Record<string, string>; // env vars to append to .env and .env.example if missing
 	options?: FeatureOption[]; // feature-specific CLI flags (e.g. file-upload's -d)
 }
 
@@ -343,23 +343,16 @@ export async function installFeature(name: string, isRoot: boolean, options?: In
 		if (addedScripts.length > 0) console.log(`\n📜 Added scripts: ${addedScripts.join(", ")}`);
 	}
 
-	// Append env vars to .env if missing. Names (no values) go to the committed
-	// .env.example too: .env is gitignored, and $env only exports names some
-	// .env* file declares, so a fresh clone would otherwise fail to build.
+	// Append env vars to .env if missing, and to the committed .env.example too:
+	// .env is gitignored, and $env only exports names some .env* file declares, so
+	// a fresh clone would otherwise fail to build. Same defaults in both — people
+	// copy .env.example to .env, and a blanked CACHE_KEYS would drop the session
+	// cookie from the cache key. meta.json defaults are never real secrets.
 	const envEntries = Object.entries(meta.envVars ?? {});
 	if (envEntries.length > 0) {
-		const files: [string, [string, string][]][] = [
-			[".env", envEntries],
-			[".env.example", envEntries.map(([key]) => [key, ""])],
-		];
-		for (const [file, entries] of files) {
-			const envPath = join(cwd, file);
-			const existing = existsSync(envPath) ? readFileSync(envPath, "utf-8") : "";
-			const toAdd = missingEnvLines(existing, entries);
-			if (toAdd.length === 0) continue;
-			const nl = existing.length > 0 && !existing.endsWith("\n") ? "\n" : "";
-			writeFileSync(envPath, existing + nl + toAdd.join("\n") + "\n", "utf-8");
-			console.log(`\n🔑 Added to ${file}: ${toAdd.map((l) => l.split("=")[0]).join(", ")}`);
+		for (const file of [".env", ".env.example"]) {
+			const added = appendEnvLines(join(cwd, file), envEntries);
+			if (added.length > 0) console.log(`\n🔑 Added to ${file}: ${added.join(", ")}`);
 		}
 	}
 
@@ -515,12 +508,24 @@ function blockDelim(ext: string): { start: string; end: string } {
 	return { start: "//", end: "" };
 }
 
-/** `KEY=value` lines for the entries `.env` doesn't set yet. A commented-out
- *  `# KEY=` (the default template documents CACHE_KEYS that way) doesn't count. */
+/** `KEY=value` lines for the entries `.env` doesn't set yet. `KEY = v` counts as
+ *  set (env.ts parses it); a commented-out `# KEY=` (the default template
+ *  documents CACHE_KEYS that way) doesn't. */
 export function missingEnvLines(existing: string, entries: [string, string][]): string[] {
 	return entries
-		.filter(([key]) => !new RegExp(`^\\s*${escapeRegex(key)}=`, "m").test(existing))
+		.filter(([key]) => !new RegExp(`^[ \\t]*${escapeRegex(key)}[ \\t]*=`, "m").test(existing))
 		.map(([key, val]) => `${key}=${val}`);
+}
+
+/** Appends the missing entries, with their values, to an env file (created if
+ *  absent). Returns the keys it added. */
+export function appendEnvLines(envPath: string, entries: [string, string][]): string[] {
+	const existing = existsSync(envPath) ? readFileSync(envPath, "utf-8") : "";
+	const toAdd = missingEnvLines(existing, entries);
+	if (toAdd.length === 0) return [];
+	const nl = existing.length > 0 && !existing.endsWith("\n") ? "\n" : "";
+	writeFileSync(envPath, existing + nl + toAdd.join("\n") + "\n", "utf-8");
+	return toAdd.map((l) => l.split("=")[0]);
 }
 
 function escapeRegex(s: string): string {

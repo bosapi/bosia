@@ -63,7 +63,7 @@ Production-standard SEO and link-preview hygiene for a Bosia app:
 - Environment-gated `noindex` for staging/preview, emitted from `metadata()` so crawlers actually see it.
 
 Shortcut for the route plumbing: `bun x bosia@latest feat seo` installs ready-made
-`/sitemap.xml`, `/robots.txt` and `/rss.xml` routes fed by one `src/features/seo/config.ts` (reads `PUBLIC_STATIC_SITE_ORIGIN` from `$env`, adds `base`; falls back to the request host only when it is unset, and warns in production)
+`/sitemap.xml`, `/robots.txt` and `/rss.xml` routes fed by `src/features/seo/config.ts` (your data) and `url.ts` (reads `PUBLIC_STATIC_SITE_ORIGIN` from `$env`, adds `base`; falls back to the request host, with a warning, when it is unset or a dev host in production)
 (see the [SEO routes guide](https://bosia.dev/guides/seo)) — then this skill covers the meta/OG/JSON-LD layers
 on top.
 
@@ -158,6 +158,23 @@ You may also throw `redirect()` or `error()` from inside `metadata()` — same s
 // src/lib/seo/site.ts — single source of truth
 import { PUBLIC_STATIC_SITE_ORIGIN } from "$env";
 
+// scheme + host only (a path would double BASE_PATH); "" when unset or not http(s)
+function toOrigin(value: string): string {
+	try {
+		const url = new URL(value);
+		return url.protocol === "https:" || url.protocol === "http:" ? url.origin : "";
+	} catch {
+		return "";
+	}
+}
+
+const origin = toOrigin(PUBLIC_STATIC_SITE_ORIGIN);
+if (!origin && process.env.NODE_ENV === "production") {
+	console.warn(
+		`seo: PUBLIC_STATIC_SITE_ORIGIN "${PUBLIC_STATIC_SITE_ORIGIN}" is not a URL — canonical/og URLs ship relative`,
+	);
+}
+
 export const SITE = {
 	name: "Komba",
 	tagline: "Catatan ternak domba untuk peternakan menengah.",
@@ -165,7 +182,7 @@ export const SITE = {
 	locale: "id_ID", // og:locale
 	lang: "id", // <html lang> + JSON-LD inLanguage
 	themeColor: "#F5F1E8",
-	origin: PUBLIC_STATIC_SITE_ORIGIN.replace(/\/+$/, ""), // never the request host — see R2; no trailing "/"
+	origin, // never the request host — see R2; "" when unset, so a fresh clone still boots
 	ogImage: "/og-image.png",
 } as const;
 ```
@@ -196,7 +213,7 @@ export function buildPageMeta({
 	const desc = description ?? SITE.description;
 	const url = `${SITE.origin}${base}${path}`;
 	const img = ogImage ?? SITE.ogImage;
-	const image = img.startsWith("http") ? img : `${SITE.origin}${base}${img}`; // CDN URLs pass through
+	const image = /^([a-z][a-z\d+.-]*:|\/\/)/i.test(img) ? img : `${SITE.origin}${base}${img}`; // CDN URLs pass through
 
 	const meta: NonNullable<Metadata["meta"]> = [
 		{ property: "og:site_name", content: SITE.name },
@@ -454,26 +471,7 @@ Per-page (Tier 3) examples — Article, Product, FAQPage, BreadcrumbList — liv
 
 ### R7 — `hreflang` only when BRIEF.md declares multiple locales
 
-When BRIEF.md `Identity → Language` lists a single locale (most Bosia apps), skip `hreflang` — adding it with a single locale confuses Google. When multi-locale:
-
-```svelte
-<script lang="ts">
-	import { base } from "bosia";
-	import { page } from "bosia/client";
-	import { SITE } from "$lib/seo/site.ts";
-
-	// page.url.pathname has BASE_PATH and maybe a locale prefix — strip both first,
-	// or /app/id/about would become /app/id/id/about
-	const stripped = $derived(page.url.pathname.slice(base.length).replace(/^\/(id|en)(?=\/|$)/, ""));
-	// "/" and "" are the same page; one form, so every locale page lists identical URLs
-	const barePath = $derived(stripped === "/" ? "" : stripped);
-</script>
-
-<link rel="alternate" hreflang="id" href={`${SITE.origin}${base}/id${barePath}`} />
-<link rel="alternate" hreflang="en" href={`${SITE.origin}${base}/en${barePath}`} />
-<!-- x-default: your fallback page; this assumes an unprefixed default route exists -->
-<link rel="alternate" hreflang="x-default" href={`${SITE.origin}${base}${barePath || "/"}`} />
-```
+When BRIEF.md `Identity → Language` lists a single locale (most Bosia apps), skip `hreflang` — adding it with a single locale confuses Google. When multi-locale, use the component in `references/meta-template.md` §10. It lists one `<link rel="alternate">` per locale inside `<svelte:head>` (outside it they land in `<body>`, where Google ignores them), strips `BASE_PATH` and the locale prefix from `page.url.pathname` (which has both) before rebuilding each URL, and supports an unprefixed default locale. Every locale page must list the exact same URLs, so `/` and `""` are normalised to one form.
 
 ### R8 — Auth-gated apps still need Tier 1; sitemap lists only public surface
 
@@ -591,7 +589,7 @@ export async function metadata({ params }) {
 | OG/Twitter tags in `+layout.svelte` `<svelte:head>`       | Emit them from per-route `metadata()` — a layout `<svelte:head>` can't see page data and stays mounted on nav (R1) |
 | `<title>Welcome</title>` only — no description            | Title + description + canonical at minimum                                                                         |
 | `og:image` is relative `/og.png`                          | Absolute `https://app.example.com/og.png`                                                                          |
-| Canonical / `og:url` from the request host                | From `SITE.origin` (`PUBLIC_STATIC_SITE_ORIGIN`) + `url.pathname`                                                  |
+| Canonical / `og:url` from the request host                | From `SITE.origin` (`PUBLIC_STATIC_SITE_ORIGIN`) + `base` + `url.pathname`                                         |
 | Per-page `seo` returned from `load()` for the root layout | Layout never sees page data — use `metadata()` in `+page.server.ts`                                                |
 | `metadata()` in `+page.ts`                                | Must be `+page.server.ts` — bosia ignores universal-module metadata                                                |
 | Description > 160 chars                                   | ≤ 160 chars (Google truncates)                                                                                     |

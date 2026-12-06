@@ -37,7 +37,7 @@ bun run db:migrate
 
 ## Variabel env
 
-Ditambahkan ke `.env` saat instalasi:
+Ditambahkan ke `.env` dan `.env.example` saat instalasi (`.env.example` sejak bosia 1.2.18):
 
 ```env
 STORAGE_DRIVER=local                  # or "s3"

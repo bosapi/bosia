@@ -156,7 +156,7 @@ bosia feat <feature>
 - Installs required UI components first via `bosia add`
 - Copies feature files to the appropriate locations in your project
 - Installs required npm packages
-- Adds the feature's env vars to `.env`, and their names (no values) to `.env.example`
+- Adds the feature's env vars, with their defaults, to `.env` and `.env.example`
 - Records the install in `bosia.json` at the project root (see [Install manifest](#install-manifest))
 - Registry hosted on GitHub: `bosapi/bosia/main/registry/features/`
 

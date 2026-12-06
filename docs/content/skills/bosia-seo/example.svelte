@@ -61,7 +61,7 @@
     locale: "id_ID",
     lang: "id",
     themeColor: "#F5F1E8",
-    origin: PUBLIC_STATIC_SITE_ORIGIN.replace(/\/+$/, ""),
+    origin: toOrigin(PUBLIC_STATIC_SITE_ORIGIN), // toOrigin: see SKILL.md site.ts
     ogImage: "/og-image.png",
   } as const;
 

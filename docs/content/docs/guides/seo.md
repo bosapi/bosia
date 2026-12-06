@@ -14,12 +14,13 @@ bun x bosia@latest feat seo
 
 ## What you get
 
-| Path                                | Purpose                                        |
-| ----------------------------------- | ---------------------------------------------- |
-| `src/features/seo/config.ts`        | One config object: origin, paths, feed entries |
-| `src/routes/sitemap.xml/+server.ts` | Sitemap built from `publicPaths`               |
-| `src/routes/robots.txt/+server.ts`  | Allows public paths, blocks `privatePrefixes`  |
-| `src/routes/rss.xml/+server.ts`     | RSS 2.0 feed built from `rssItems`             |
+| Path                                | Purpose                                            |
+| ----------------------------------- | -------------------------------------------------- |
+| `src/features/seo/config.ts`        | Your site data: title, paths, feed entries         |
+| `src/features/seo/url.ts`           | URL helpers (origin, base); replaced on re-install |
+| `src/routes/sitemap.xml/+server.ts` | Sitemap built from `publicPaths`                   |
+| `src/routes/robots.txt/+server.ts`  | Allows public paths, blocks `privatePrefixes`      |
+| `src/routes/rss.xml/+server.ts`     | RSS 2.0 feed built from `rssItems`                 |
 
 ## Configure
 
@@ -27,7 +28,6 @@ Edit `src/features/seo/config.ts`:
 
 ```ts
 export const SEO = {
-	origin: PUBLIC_STATIC_SITE_ORIGIN, // from "$env", inlined at build
 	title: "My Site",
 	description: "What this site is about.",
 	publicPaths: ["/", "/blog", "/contact"],
@@ -36,11 +36,14 @@ export const SEO = {
 };
 ```
 
-Set `PUBLIC_STATIC_SITE_ORIGIN=https://example.com` in `.env.production` (or your host's env
-settings) and leave it empty in `.env` for dev. The value is inlined at build; the install also
+Set `PUBLIC_STATIC_SITE_ORIGIN=https://example.com` in `.env.production`, and a dev value such as
+`http://localhost:9000` in `.env`. The value is inlined at build, so set it wherever `bosia build`
+runs (`.env.production`, the shell, a CI build variable) — Workers `vars` come too late. The install also
 adds the name to `.env.example` (bosia 1.2.18+), which a fresh clone needs to build — commit it.
-When empty (or localhost in production), the routes use the request host and the server logs a
-warning. Installed before docs 0.8.40? The old `PUBLIC_BASE_URL` is no longer read — rename it.
+`url.ts` keeps scheme + host only (a path is ignored with a warning — use `BASE_PATH`). When empty,
+not a URL, or a dev host (localhost, `lvh.me`, LAN IP) in production, the routes use the request
+host and the server logs a warning. Installed before docs 0.8.40? The old `PUBLIC_BASE_URL` is no longer read — rename it. Re-installing
+keeps your `config.ts`: answer no when asked to replace it.
 Outside production
 (`NODE_ENV !== "production"`), `robots.txt` disallows everything so staging never gets indexed.
 

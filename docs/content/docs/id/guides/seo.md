@@ -15,12 +15,13 @@ bun x bosia@latest feat seo
 
 ## Yang kamu dapat
 
-| Path                                | Fungsi                                               |
-| ----------------------------------- | ---------------------------------------------------- |
-| `src/features/seo/config.ts`        | Satu objek konfigurasi: origin, path, entri feed     |
-| `src/routes/sitemap.xml/+server.ts` | Sitemap dibangun dari `publicPaths`                  |
-| `src/routes/robots.txt/+server.ts`  | Mengizinkan path publik, memblokir `privatePrefixes` |
-| `src/routes/rss.xml/+server.ts`     | Feed RSS 2.0 dibangun dari `rssItems`                |
+| Path                                | Fungsi                                                |
+| ----------------------------------- | ----------------------------------------------------- |
+| `src/features/seo/config.ts`        | Data situsmu: judul, path, entri feed                 |
+| `src/features/seo/url.ts`           | Helper URL (origin, base); diganti saat install ulang |
+| `src/routes/sitemap.xml/+server.ts` | Sitemap dibangun dari `publicPaths`                   |
+| `src/routes/robots.txt/+server.ts`  | Mengizinkan path publik, memblokir `privatePrefixes`  |
+| `src/routes/rss.xml/+server.ts`     | Feed RSS 2.0 dibangun dari `rssItems`                 |
 
 ## Konfigurasi
 
@@ -28,7 +29,6 @@ Edit `src/features/seo/config.ts`:
 
 ```ts
 export const SEO = {
-	origin: PUBLIC_STATIC_SITE_ORIGIN, // from "$env", inlined at build
 	title: "My Site",
 	description: "What this site is about.",
 	publicPaths: ["/", "/blog", "/contact"],
@@ -37,11 +37,14 @@ export const SEO = {
 };
 ```
 
-Set `PUBLIC_STATIC_SITE_ORIGIN=https://example.com` di `.env.production` (atau pengaturan env
-host-mu) dan biarkan kosong di `.env` untuk dev. Nilainya di-inline saat build; instalasi juga
+Set `PUBLIC_STATIC_SITE_ORIGIN=https://example.com` di `.env.production`, dan nilai dev seperti
+`http://localhost:9000` di `.env`. Nilainya di-inline saat build, jadi set di tempat `bosia build`
+berjalan (`.env.production`, shell, variabel build CI) — `vars` Workers datang terlambat. Instalasi juga
 menambahkan namanya ke `.env.example` (bosia 1.2.18+), yang dibutuhkan clone baru untuk build — commit file itu.
-Saat kosong (atau localhost di production), route memakai host request dan server mencatat
-peringatan. Dipasang sebelum docs 0.8.40? `PUBLIC_BASE_URL` lama tidak dibaca lagi — ganti namanya.
+`url.ts` hanya menyimpan scheme + host (path diabaikan dengan peringatan — pakai `BASE_PATH`). Saat
+kosong, bukan URL, atau host dev (localhost, `lvh.me`, IP LAN) di production, route memakai host
+request dan server mencatat peringatan. Dipasang sebelum docs 0.8.40? `PUBLIC_BASE_URL` lama tidak dibaca lagi — ganti namanya. Install ulang
+mempertahankan `config.ts`-mu: jawab tidak saat ditanya untuk menggantinya.
 Di luar production
 (`NODE_ENV !== "production"`), `robots.txt` melarang semuanya sehingga staging tidak pernah
 terindeks.

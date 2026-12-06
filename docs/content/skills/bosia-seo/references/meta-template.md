@@ -9,6 +9,23 @@ Copy-paste blocks. Replace `{{NAME}}`, `{{TAGLINE}}`, `{{DESCRIPTION}}`, `{{LOCA
 ```ts
 import { PUBLIC_STATIC_SITE_ORIGIN } from "$env";
 
+// scheme + host only (a path would double BASE_PATH); "" when unset or not http(s)
+function toOrigin(value: string): string {
+	try {
+		const url = new URL(value);
+		return url.protocol === "https:" || url.protocol === "http:" ? url.origin : "";
+	} catch {
+		return "";
+	}
+}
+
+const origin = toOrigin(PUBLIC_STATIC_SITE_ORIGIN);
+if (!origin && process.env.NODE_ENV === "production") {
+	console.warn(
+		`seo: PUBLIC_STATIC_SITE_ORIGIN "${PUBLIC_STATIC_SITE_ORIGIN}" is not a URL — canonical/og URLs ship relative`,
+	);
+}
+
 export const SITE = {
 	name: "{{NAME}}",
 	tagline: "{{TAGLINE}}",
@@ -16,7 +33,7 @@ export const SITE = {
 	locale: "{{LOCALE}}", // og:locale, e.g. "id_ID", "en_US"
 	lang: "{{LANG}}", // <html lang> + JSON-LD inLanguage, e.g. "id"
 	themeColor: "{{THEME_COLOR}}", // e.g. "#F5F1E8"
-	origin: PUBLIC_STATIC_SITE_ORIGIN.replace(/\/+$/, ""), // never the request host — SKILL.md R2; no trailing "/"
+	origin, // never the request host — see R2; "" when unset, so a fresh clone still boots
 	ogImage: "{{OG_IMAGE_PATH}}", // e.g. "/og-image.png"
 } as const;
 ```
@@ -48,7 +65,7 @@ export function buildPageMeta({
 	const desc = description ?? SITE.description;
 	const url = `${SITE.origin}${base}${path}`;
 	const img = ogImage ?? SITE.ogImage;
-	const image = img.startsWith("http") ? img : `${SITE.origin}${base}${img}`; // CDN URLs pass through
+	const image = /^([a-z][a-z\d+.-]*:|\/\/)/i.test(img) ? img : `${SITE.origin}${base}${img}`; // CDN URLs pass through
 
 	const meta: NonNullable<Metadata["meta"]> = [
 		{ property: "og:site_name", content: SITE.name },
@@ -361,11 +378,16 @@ ${PUBLIC_PATHS.map(
 ## 9. `.env` / `.env.example` additions
 
 ```
-# Build-time inlined (PUBLIC_STATIC_*), available on SSR + client.
+# .env — dev value. Build-time inlined (PUBLIC_STATIC_*), available on SSR + client.
 PUBLIC_STATIC_SITE_ORIGIN=http://localhost:9000
 ```
 
-In `.env.production`, point `PUBLIC_STATIC_SITE_ORIGIN` at the canonical hostname (`https://app.example.com`) — **required**: without it the localhost dev value is inlined into the production build. Keep the name (empty) in `.env.example` so CI builds with no `.env` still declare it. Bosia sets `NODE_ENV=production` automatically when you run `bosia build` / `bosia start` — no extra env var is needed for the prod gate.
+```
+# .env.example — committed; declares the name so CI builds with no .env still have it
+PUBLIC_STATIC_SITE_ORIGIN=
+```
+
+In `.env.production`, point `PUBLIC_STATIC_SITE_ORIGIN` at the canonical hostname (`https://app.example.com`) — **required**: without it the localhost dev value is inlined into the production build. CI that builds from `.env.example` alone must set it as a build variable, or canonicals ship relative (no origin). Bosia sets `NODE_ENV=production` automatically when you run `bosia build` / `bosia start` — no extra env var is needed for the prod gate.
 
 ## 10. Multilingual block (only when BRIEF declares multiple locales)
 
@@ -395,9 +417,12 @@ In `.env.production`, point `PUBLIC_STATIC_SITE_ORIGIN` at the canonical hostnam
 		`${SITE.origin}${base}${(prefix ? `/${prefix}` : "") + barePath || "/"}`;
 </script>
 
-{#each LOCALES as loc}
-	<link rel="alternate" hreflang={loc.code} href={href(loc.prefix)} />
-{/each}
-<!-- x-default: your fallback page; this assumes an unprefixed default route exists -->
-<link rel="alternate" hreflang="x-default" href={`${SITE.origin}${base}${barePath || "/"}`} />
+<!-- inside <svelte:head>: hreflang links in <body> are ignored by Google -->
+<svelte:head>
+	{#each LOCALES as loc}
+		<link rel="alternate" hreflang={loc.code} href={href(loc.prefix)} />
+	{/each}
+	<!-- x-default: your fallback page; this assumes an unprefixed default route exists -->
+	<link rel="alternate" hreflang="x-default" href={`${SITE.origin}${base}${barePath || "/"}`} />
+</svelte:head>
 ```

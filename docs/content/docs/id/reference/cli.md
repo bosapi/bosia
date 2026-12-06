@@ -134,7 +134,7 @@ bosia feat <feature>
 - Menginstal komponen UI yang diperlukan terlebih dahulu melalui `bosia add`
 - Menyalin file fitur ke lokasi yang sesuai dalam proyek Anda
 - Menginstal paket npm yang diperlukan
-- Menambahkan env var fitur ke `.env`, dan namanya (tanpa nilai) ke `.env.example`
+- Menambahkan env var fitur beserta default-nya ke `.env` dan `.env.example`
 - Registry dihosting di GitHub: `bosapi/bosia/main/registry/features/`
 
 Contoh:

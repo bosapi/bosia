@@ -10,7 +10,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Fixed
 
-- `bosia feat` also adds env var names to `.env.example`, so fresh clones build.
+- `bosia feat` also adds env vars to `.env.example`, so fresh clones build.
+- `bosia feat` sees `KEY = value` lines, so it no longer adds a duplicate.
 
 ## [1.2.17] - 2026-12-03
 

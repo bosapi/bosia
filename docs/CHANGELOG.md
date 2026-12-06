@@ -12,13 +12,24 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 - SEO feature reads `PUBLIC_STATIC_SITE_ORIGIN` for sitemap/robots/RSS links.
 - SEO feature and SEO skill add the sub-path (`BASE_PATH`) to every absolute URL they build.
-- SEO feature falls back to the visitor's host, with a warning, when the origin is empty or localhost.
+- SEO feature uses the visitor's host, with a warning, when the origin is empty or localhost.
 - SEO skill hreflang and breadcrumb examples no longer repeat the sub-path twice.
 - SEO skill keeps full `ogImage` URLs (e.g. from a CDN) as they are.
 - SEO feature keeps its site address on Cloudflare Workers.
 - SEO feature paths without a leading `/` no longer stick to the domain name.
 - SEO skill origins drop a trailing `/`; language links match on every language page.
 - SEO skill language links no longer repeat the language part of the address.
+- SEO skill language links sit in the page head, where Google reads them.
+- SEO feature and skill drop any path from the site address, so the sub-path is not doubled.
+- SEO warning shows the site address as you typed it, so typos are easy to spot.
+- SEO links starting with `//` or `HTTPS://` are kept as full links.
+- SEO sitemap escapes special characters, so links with `&` no longer break it.
+- SEO skill no longer crashes the app when the site address is left empty.
+- SEO feature also warns about `127.*`, `*.localhost` and `lvh.me` addresses in production.
+- SEO feed, sitemap and robots keep links like `mailto:` or `https://` as they are.
+- SEO feature keeps your `config.ts` on re-install; its helpers now live in `url.ts`.
+- SEO feature warns when the site address has a path, or is a LAN address in production.
+- SEO skill no longer turns an address without `https://` into `null`.
 
 ### Changed
 

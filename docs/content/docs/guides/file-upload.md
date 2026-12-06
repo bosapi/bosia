@@ -37,7 +37,7 @@ bun run db:migrate
 
 ## Env vars
 
-Added to `.env` on install:
+Added to `.env` and `.env.example` on install (bosia 1.2.18+ for `.env.example`):
 
 ```env
 STORAGE_DRIVER=local                  # or "s3"

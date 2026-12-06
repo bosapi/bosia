@@ -11,6 +11,10 @@
 			"target": "src/features/seo/config.ts"
 		},
 		{
+			"src": "seo-url.ts",
+			"target": "src/features/seo/url.ts"
+		},
+		{
 			"src": "sitemap-server.ts",
 			"target": "src/routes/sitemap.xml/+server.ts"
 		},

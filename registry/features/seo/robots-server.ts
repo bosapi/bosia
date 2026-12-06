@@ -1,5 +1,6 @@
 import type { RequestEvent } from "bosia";
-import { SEO, appPath, siteUrl } from "../../features/seo/config";
+import { SEO } from "../../features/seo/config";
+import { appPath, siteUrl } from "../../features/seo/url";
 
 export function GET({ request }: RequestEvent) {
 	// block everything outside production so staging never gets indexed

@@ -1,18 +1,11 @@
 import type { RequestEvent } from "bosia";
-import { SEO, siteUrl } from "../../features/seo/config";
-
-function escapeXml(s: string): string {
-	return s
-		.replaceAll("&", "&amp;")
-		.replaceAll("<", "&lt;")
-		.replaceAll(">", "&gt;")
-		.replaceAll('"', "&quot;");
-}
+import { SEO } from "../../features/seo/config";
+import { escapeXml, siteUrl } from "../../features/seo/url";
 
 export function GET({ request }: RequestEvent) {
 	const items = SEO.rssItems
 		.map((item) => {
-			const link = item.link.startsWith("http") ? item.link : siteUrl(request, item.link);
+			const link = siteUrl(request, item.link);
 			return [
 				"    <item>",
 				`      <title>${escapeXml(item.title)}</title>`,

@@ -7,7 +7,7 @@
 
 ## bosia 1.2.18 (2026-12-06) — `feat` declares env names
 
-- [x] 🟠 `bosia feat` wrote envVars only to gitignored `.env`; `$env` exports only names a `.env*` file declares, so fresh clones failed to build. Names now go to `.env.example` too.
+- [x] 🟠 `bosia feat` wrote envVars only to gitignored `.env`; `$env` exports only names `.env*` files declare, so fresh clones failed to build. Now `.env.example` too, same defaults (blank `CACHE_KEYS` lost `bosia_session`).
 
 ## docs 0.8.40 (2026-12-06) — `bosia-seo` skill + `feat seo` agree
 
@@ -16,6 +16,15 @@
 - [ ] ⚪ Shop/store `.env.example` still list `PUBLIC_BASE_URL`, which no code reads now. Drop it (framework change).
 - [x] 🟠 Review 2: `process.env` misses `PUBLIC_STATIC_*` on Workers; back to `$env` (+ name in `.env.example`). Localhost origin warns in prod.
 - [x] 🟠 Review 3: loopback origin in prod → request host (was warn-only); `PUBLIC_BASE_URL` fallback dropped (dead on Workers); `appPath` adds a missing leading `/`.
+- [x] 🟠 Review 8: helpers moved to `url.ts` (replaced on re-install); `config.ts` is data only, so old configs work with new routes. `siteUrl` passes any `scheme:` link, `//host` gets the protocol.
+- [x] 🟡 Review 8: skill origin uses `toOrigin` (no `"null"`, no `URL.canParse`) + prod warning; dev-host check adds LAN IPs, strict `127.x`; origin path warns; env key match stays on one line.
+- [x] 🟠 Review 7: skill `SITE.origin` no longer throws on an empty value (feat writes it empty); sitemap `<loc>` XML-escaped; loopback adds `127.*`, `*.localhost`, `lvh.me`.
+- [x] 🟡 Review 7: RSS keeps any `scheme:` link; guide notes `toOrigin` and that re-install replaces `config.ts`; feat-env tests clean temp dirs.
+- [x] 🟠 Review 6: `export KEY=` dropped from `missingEnvLines` (env.ts rejects it); env append moved to tested `appendEnvLines`. Warning prints the raw origin.
+- [x] 🟡 Review 6: skill `SITE.origin` + guide snippet use `URL.origin` / `toOrigin`; `//cdn` and `HTTPS://` count as absolute; §9 splits `.env` vs `.env.example`.
+- [ ] ⚪ `bosia-seo`: `SITE` + `buildPageMeta` live in both SKILL.md and meta-template.md, so fixes drift. Keep one copy, point the other at it (as R7 does).
+- [x] 🟡 Review 5: origin with a path kept → `/app/app`; now `URL.origin`. `https?://` test for absolute links; `missingEnvLines` reads `KEY = v`; guides: set origin where `bosia build` runs.
+- [x] 🟡 Review 4: hreflang links inside `<svelte:head>`; R7 points at the template (one copy); anti-pattern table + guide snippet show `base` / `$env` / trim.
 - [x] 🟡 Review 3: hreflang `/` vs `""` unified; skill `SITE.origin` trims `/`; template defines `LOCALES`, handles unprefixed default locale.
 - [x] 🟡 Review 2: hreflang strips the locale prefix; R7 imports `SITE`; trailing `/` origin trimmed; `appPath` skips non-`/` paths; `file-upload` drops `PUBLIC_BASE_URL`.
 - [x] 🟠 Review: skill hreflang/breadcrumb doubled the base (`page.url.pathname` has it); feat wrote localhost to `.env` and broke `.env`-less builds via `$env`. Now `process.env`, empty → request host + warning.
