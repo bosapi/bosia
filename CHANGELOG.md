@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [1.2.18] - 2026-12-06
+
+### Fixed
+
+- `bosia feat` also adds env var names to `.env.example`, so fresh clones build.
+
 ## [1.2.17] - 2026-12-03
 
 ### Fixed

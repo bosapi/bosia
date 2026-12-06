@@ -28,7 +28,7 @@ Edit `src/features/seo/config.ts`:
 
 ```ts
 export const SEO = {
-	origin: process.env.PUBLIC_STATIC_SITE_ORIGIN ?? "",
+	origin: PUBLIC_STATIC_SITE_ORIGIN, // from "$env", inlined at build
 	title: "My Site",
 	description: "What this site is about.",
 	publicPaths: ["/", "/blog", "/contact"],
@@ -38,9 +38,11 @@ export const SEO = {
 ```
 
 Set `PUBLIC_STATIC_SITE_ORIGIN=https://example.com` di `.env.production` (atau pengaturan env
-host-mu) dan biarkan kosong di `.env` untuk dev. Saat kosong, route memakai host request dan
-server production mencatat peringatan — host proxy atau preview bisa masuk ke sitemap. Di luar
-production
+host-mu) dan biarkan kosong di `.env` untuk dev. Nilainya di-inline saat build; instalasi juga
+menambahkan namanya ke `.env.example` (bosia 1.2.18+), yang dibutuhkan clone baru untuk build — commit file itu.
+Saat kosong (atau localhost di production), route memakai host request dan server mencatat
+peringatan. Dipasang sebelum docs 0.8.40? `PUBLIC_BASE_URL` lama tidak dibaca lagi — ganti namanya.
+Di luar production
 (`NODE_ENV !== "production"`), `robots.txt` melarang semuanya sehingga staging tidak pernah
 terindeks.
 

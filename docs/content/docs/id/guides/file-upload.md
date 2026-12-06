@@ -42,7 +42,6 @@ Ditambahkan ke `.env` saat instalasi:
 ```env
 STORAGE_DRIVER=local                  # or "s3"
 UPLOAD_DIR=./uploads
-PUBLIC_BASE_URL=http://localhost:3000
 S3_BUCKET=
 S3_ACCESS_KEY_ID=
 S3_SECRET_ACCESS_KEY=

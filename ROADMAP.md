@@ -1,15 +1,23 @@
 # Bosia — Roadmap
 
 > Track what's done, what's next, and where we're headed.
-> Current version: **1.2.17**
+> Current version: **1.2.18**
 
 ---
+
+## bosia 1.2.18 (2026-12-06) — `feat` declares env names
+
+- [x] 🟠 `bosia feat` wrote envVars only to gitignored `.env`; `$env` exports only names a `.env*` file declares, so fresh clones failed to build. Names now go to `.env.example` too.
 
 ## docs 0.8.40 (2026-12-06) — `bosia-seo` skill + `feat seo` agree
 
 - [x] 🟠 `feat seo` used `PUBLIC_BASE_URL` with a request-host fallback, against skill R2. Now `PUBLIC_STATIC_SITE_ORIGIN` + `base` in every sitemap/robots/RSS URL.
 - [x] 🟡 `bosia-seo` broke its own R2: `buildPageMeta`, JSON-LD, hreflang, robots/sitemap examples skipped `base`. Fixed; stale `renderer.ts`/`sveltekit`/head-script refs too.
-- [ ] ⚪ Shop/store `.env.example` and `feat file-upload` still list `PUBLIC_BASE_URL`, which no code reads now. Drop it.
+- [ ] ⚪ Shop/store `.env.example` still list `PUBLIC_BASE_URL`, which no code reads now. Drop it (framework change).
+- [x] 🟠 Review 2: `process.env` misses `PUBLIC_STATIC_*` on Workers; back to `$env` (+ name in `.env.example`). Localhost origin warns in prod.
+- [x] 🟠 Review 3: loopback origin in prod → request host (was warn-only); `PUBLIC_BASE_URL` fallback dropped (dead on Workers); `appPath` adds a missing leading `/`.
+- [x] 🟡 Review 3: hreflang `/` vs `""` unified; skill `SITE.origin` trims `/`; template defines `LOCALES`, handles unprefixed default locale.
+- [x] 🟡 Review 2: hreflang strips the locale prefix; R7 imports `SITE`; trailing `/` origin trimmed; `appPath` skips non-`/` paths; `file-upload` drops `PUBLIC_BASE_URL`.
 - [x] 🟠 Review: skill hreflang/breadcrumb doubled the base (`page.url.pathname` has it); feat wrote localhost to `.env` and broke `.env`-less builds via `$env`. Now `process.env`, empty → request host + warning.
 - [x] 🟡 Review: `appPath()` skips paths already prefixed (old guide wrote `${base}/blog`); absolute `ogImage` passes through; R2 prose and guides say `.env.production`.
 

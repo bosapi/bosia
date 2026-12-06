@@ -63,7 +63,7 @@ Production-standard SEO and link-preview hygiene for a Bosia app:
 - Environment-gated `noindex` for staging/preview, emitted from `metadata()` so crawlers actually see it.
 
 Shortcut for the route plumbing: `bun x bosia@latest feat seo` installs ready-made
-`/sitemap.xml`, `/robots.txt` and `/rss.xml` routes fed by one `src/features/seo/config.ts` (reads `PUBLIC_STATIC_SITE_ORIGIN`, adds `base`; falls back to the request host only when it is unset)
+`/sitemap.xml`, `/robots.txt` and `/rss.xml` routes fed by one `src/features/seo/config.ts` (reads `PUBLIC_STATIC_SITE_ORIGIN` from `$env`, adds `base`; falls back to the request host only when it is unset, and warns in production)
 (see the [SEO routes guide](https://bosia.dev/guides/seo)) — then this skill covers the meta/OG/JSON-LD layers
 on top.
 
@@ -165,7 +165,7 @@ export const SITE = {
 	locale: "id_ID", // og:locale
 	lang: "id", // <html lang> + JSON-LD inLanguage
 	themeColor: "#F5F1E8",
-	origin: PUBLIC_STATIC_SITE_ORIGIN, // never the request host — see R2
+	origin: PUBLIC_STATIC_SITE_ORIGIN.replace(/\/+$/, ""), // never the request host — see R2; no trailing "/"
 	ogImage: "/og-image.png",
 } as const;
 ```
@@ -460,13 +460,19 @@ When BRIEF.md `Identity → Language` lists a single locale (most Bosia apps), s
 <script lang="ts">
 	import { base } from "bosia";
 	import { page } from "bosia/client";
-	// page.url.pathname already includes BASE_PATH — strip it before adding the locale prefix
-	const appPath = $derived(page.url.pathname.slice(base.length) || "/");
+	import { SITE } from "$lib/seo/site.ts";
+
+	// page.url.pathname has BASE_PATH and maybe a locale prefix — strip both first,
+	// or /app/id/about would become /app/id/id/about
+	const stripped = $derived(page.url.pathname.slice(base.length).replace(/^\/(id|en)(?=\/|$)/, ""));
+	// "/" and "" are the same page; one form, so every locale page lists identical URLs
+	const barePath = $derived(stripped === "/" ? "" : stripped);
 </script>
 
-<link rel="alternate" hreflang="id" href={`${SITE.origin}${base}/id${appPath}`} />
-<link rel="alternate" hreflang="en" href={`${SITE.origin}${base}/en${appPath}`} />
-<link rel="alternate" hreflang="x-default" href={`${SITE.origin}${page.url.pathname}`} />
+<link rel="alternate" hreflang="id" href={`${SITE.origin}${base}/id${barePath}`} />
+<link rel="alternate" hreflang="en" href={`${SITE.origin}${base}/en${barePath}`} />
+<!-- x-default: your fallback page; this assumes an unprefixed default route exists -->
+<link rel="alternate" hreflang="x-default" href={`${SITE.origin}${base}${barePath || "/"}`} />
 ```
 
 ### R8 — Auth-gated apps still need Tier 1; sitemap lists only public surface

@@ -61,7 +61,7 @@
     locale: "id_ID",
     lang: "id",
     themeColor: "#F5F1E8",
-    origin: PUBLIC_STATIC_SITE_ORIGIN,
+    origin: PUBLIC_STATIC_SITE_ORIGIN.replace(/\/+$/, ""),
     ogImage: "/og-image.png",
   } as const;
 

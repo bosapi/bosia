@@ -27,7 +27,7 @@ Edit `src/features/seo/config.ts`:
 
 ```ts
 export const SEO = {
-	origin: process.env.PUBLIC_STATIC_SITE_ORIGIN ?? "",
+	origin: PUBLIC_STATIC_SITE_ORIGIN, // from "$env", inlined at build
 	title: "My Site",
 	description: "What this site is about.",
 	publicPaths: ["/", "/blog", "/contact"],
@@ -37,9 +37,11 @@ export const SEO = {
 ```
 
 Set `PUBLIC_STATIC_SITE_ORIGIN=https://example.com` in `.env.production` (or your host's env
-settings) and leave it empty in `.env` for dev. When empty, the routes use the request host and a
-production server logs a warning — a proxy or preview host would end up in the sitemap. Outside
-production
+settings) and leave it empty in `.env` for dev. The value is inlined at build; the install also
+adds the name to `.env.example` (bosia 1.2.18+), which a fresh clone needs to build — commit it.
+When empty (or localhost in production), the routes use the request host and the server logs a
+warning. Installed before docs 0.8.40? The old `PUBLIC_BASE_URL` is no longer read — rename it.
+Outside production
 (`NODE_ENV !== "production"`), `robots.txt` disallows everything so staging never gets indexed.
 
 Write paths in `config.ts` app-relative (`/blog`; `${base}/blog` still works). If the app is

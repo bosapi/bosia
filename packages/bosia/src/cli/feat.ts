@@ -343,16 +343,23 @@ export async function installFeature(name: string, isRoot: boolean, options?: In
 		if (addedScripts.length > 0) console.log(`\n📜 Added scripts: ${addedScripts.join(", ")}`);
 	}
 
-	// Append env vars to .env if missing
+	// Append env vars to .env if missing. Names (no values) go to the committed
+	// .env.example too: .env is gitignored, and $env only exports names some
+	// .env* file declares, so a fresh clone would otherwise fail to build.
 	const envEntries = Object.entries(meta.envVars ?? {});
 	if (envEntries.length > 0) {
-		const envPath = join(cwd, ".env");
-		const existing = existsSync(envPath) ? readFileSync(envPath, "utf-8") : "";
-		const toAdd = missingEnvLines(existing, envEntries);
-		if (toAdd.length > 0) {
+		const files: [string, [string, string][]][] = [
+			[".env", envEntries],
+			[".env.example", envEntries.map(([key]) => [key, ""])],
+		];
+		for (const [file, entries] of files) {
+			const envPath = join(cwd, file);
+			const existing = existsSync(envPath) ? readFileSync(envPath, "utf-8") : "";
+			const toAdd = missingEnvLines(existing, entries);
+			if (toAdd.length === 0) continue;
 			const nl = existing.length > 0 && !existing.endsWith("\n") ? "\n" : "";
 			writeFileSync(envPath, existing + nl + toAdd.join("\n") + "\n", "utf-8");
-			console.log(`\n🔑 Added to .env: ${toAdd.map((l) => l.split("=")[0]).join(", ")}`);
+			console.log(`\n🔑 Added to ${file}: ${toAdd.map((l) => l.split("=")[0]).join(", ")}`);
 		}
 	}
 

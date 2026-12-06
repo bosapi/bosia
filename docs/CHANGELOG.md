@@ -12,13 +12,19 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 - SEO feature reads `PUBLIC_STATIC_SITE_ORIGIN` for sitemap/robots/RSS links.
 - SEO feature and SEO skill add the sub-path (`BASE_PATH`) to every absolute URL they build.
-- SEO feature no longer breaks builds without a `.env` file; empty origin warns in production.
+- SEO feature falls back to the visitor's host, with a warning, when the origin is empty or localhost.
 - SEO skill hreflang and breadcrumb examples no longer repeat the sub-path twice.
 - SEO skill keeps full `ogImage` URLs (e.g. from a CDN) as they are.
+- SEO feature keeps its site address on Cloudflare Workers.
+- SEO feature paths without a leading `/` no longer stick to the domain name.
+- SEO skill origins drop a trailing `/`; language links match on every language page.
+- SEO skill language links no longer repeat the language part of the address.
 
 ### Changed
 
+- SEO feature renames `PUBLIC_BASE_URL` to `PUBLIC_STATIC_SITE_ORIGIN`; rename it in your `.env`.
 - SEO skill drops outdated notes on how page head tags are rendered.
+- File upload feature no longer adds an unused `PUBLIC_BASE_URL` to `.env`.
 
 ## [0.8.39] - 2026-12-02
 

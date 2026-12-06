@@ -16,7 +16,7 @@ export const SITE = {
 	locale: "{{LOCALE}}", // og:locale, e.g. "id_ID", "en_US"
 	lang: "{{LANG}}", // <html lang> + JSON-LD inLanguage, e.g. "id"
 	themeColor: "{{THEME_COLOR}}", // e.g. "#F5F1E8"
-	origin: PUBLIC_STATIC_SITE_ORIGIN, // never the request host — SKILL.md R2
+	origin: PUBLIC_STATIC_SITE_ORIGIN.replace(/\/+$/, ""), // never the request host — SKILL.md R2; no trailing "/"
 	ogImage: "{{OG_IMAGE_PATH}}", // e.g. "/og-image.png"
 } as const;
 ```
@@ -365,17 +365,39 @@ ${PUBLIC_PATHS.map(
 PUBLIC_STATIC_SITE_ORIGIN=http://localhost:9000
 ```
 
-In `.env.production`, point `PUBLIC_STATIC_SITE_ORIGIN` at the canonical hostname (`https://app.example.com`). Bosia sets `NODE_ENV=production` automatically when you run `bosia build` / `bosia start` — no extra env var is needed for the prod gate.
+In `.env.production`, point `PUBLIC_STATIC_SITE_ORIGIN` at the canonical hostname (`https://app.example.com`) — **required**: without it the localhost dev value is inlined into the production build. Keep the name (empty) in `.env.example` so CI builds with no `.env` still declare it. Bosia sets `NODE_ENV=production` automatically when you run `bosia build` / `bosia start` — no extra env var is needed for the prod gate.
 
 ## 10. Multilingual block (only when BRIEF declares multiple locales)
 
 ```svelte
+<script lang="ts">
+	import { base } from "bosia";
+	import { page } from "bosia/client";
+	import { SITE } from "$lib/seo/site.ts";
+
+	// one entry per BRIEF locale; prefix "" = the default locale served unprefixed
+	const LOCALES = [
+		{ code: "id", prefix: "" },
+		{ code: "en", prefix: "en" },
+	];
+	const prefixes = LOCALES.map((l) => l.prefix).filter(Boolean);
+
+	// page.url.pathname has BASE_PATH and maybe a locale prefix — strip both first,
+	// or /app/en/about would become /app/en/en/about
+	const stripped = $derived(
+		page.url.pathname
+			.slice(base.length)
+			.replace(new RegExp(`^/(${prefixes.join("|")})(?=/|$)`), ""),
+	);
+	// "/" and "" are the same page; one form, so every locale page lists identical URLs
+	const barePath = $derived(stripped === "/" ? "" : stripped);
+	const href = (prefix: string) =>
+		`${SITE.origin}${base}${(prefix ? `/${prefix}` : "") + barePath || "/"}`;
+</script>
+
 {#each LOCALES as loc}
-	<link
-		rel="alternate"
-		hreflang={loc.code}
-		href={`${SITE.origin}${base}/${loc.prefix}${page.url.pathname.slice(base.length)}`}
-	/>
+	<link rel="alternate" hreflang={loc.code} href={href(loc.prefix)} />
 {/each}
-<link rel="alternate" hreflang="x-default" href={`${SITE.origin}${page.url.pathname}`} />
+<!-- x-default: your fallback page; this assumes an unprefixed default route exists -->
+<link rel="alternate" hreflang="x-default" href={`${SITE.origin}${base}${barePath || "/"}`} />
 ```
