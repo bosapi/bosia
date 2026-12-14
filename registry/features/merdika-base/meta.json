@@ -1,0 +1,20 @@
+{
+	"name": "merdika-base",
+	"description": "Merdika Base client — the app's Postgres on base.merdika.com over HTTP (drizzle pg-proxy), for Bun or Cloudflare Workers. BASE_URL + BASE_KEY at runtime; db:pull | db:generate | db:migrate | db:seed with BASE_MIGRATE_KEY.",
+	"components": [],
+	"files": [
+		{ "src": "base-db.ts", "target": "src/lib/server/db.ts", "strategy": "skip-if-exists" },
+		{ "src": "base-schema.ts", "target": "src/lib/server/schema.ts", "strategy": "skip-if-exists" },
+		{ "src": "base-seed.ts", "target": "src/lib/server/seed.ts", "strategy": "skip-if-exists" },
+		{ "src": "base-script.ts", "target": "scripts/base.ts", "strategy": "skip-if-exists" },
+		{ "src": "base-drizzle.config.ts", "target": "drizzle.config.ts", "strategy": "skip-if-exists" }
+	],
+	"npmDeps": { "drizzle-orm": "^0.44.0" },
+	"npmDevDeps": { "drizzle-kit": "^0.31.0" },
+	"scripts": {
+		"db:generate": "drizzle-kit generate",
+		"db:pull": "bun scripts/base.ts pull",
+		"db:migrate": "bun scripts/base.ts migrate",
+		"db:seed": "bun scripts/base.ts seed"
+	}
+}

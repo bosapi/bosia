@@ -11,6 +11,10 @@
 
 ---
 
+## Done — Merdika Base ✅
+
+- [x] 🟡 Feature `merdika-base`: pg-proxy client over base.merdika.com, `db:pull|generate|migrate|seed`; skill `bosia-base` (2026-12-15)
+
 ## Done — Broken links + real 404 ✅
 
 - [x] 🟠 ~210 links in docs and skills used `/docs/...` (404 locally, home page on prod). Stripped the prefix; fixed a trailing-slash relative link and `/pages/blog/index` (also in the `nav.ts` sidebar).

@@ -62,7 +62,15 @@
 		"ui/sidebar",
 		"ui/slider"
 	],
-	"features": ["drizzle", "file-upload", "contact-form", "blog", "newsletter", "seo"],
+	"features": [
+		"drizzle",
+		"file-upload",
+		"contact-form",
+		"blog",
+		"newsletter",
+		"seo",
+		"merdika-base"
+	],
 	"blocks": [
 		"cards/stat",
 		"cards/progress",

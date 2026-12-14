@@ -6,6 +6,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [0.8.41] - 2026-12-15
+
+### Added
+
+- `merdika-base` feature: an app's database on Merdika Base, on Bun or Cloudflare Workers.
+- `bosia-base` skill: how an agent moves a demo from dummy data to its Merdika Base database.
+
 ## [0.8.40] - 2026-12-06
 
 ### Fixed
